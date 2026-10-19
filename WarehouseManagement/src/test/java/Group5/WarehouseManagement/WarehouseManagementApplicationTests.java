@@ -1,10 +1,10 @@
-package vn.edu.sgu.quanlykho;
+package Group5.WarehouseManagement;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class QuanlykhoApplicationTests {
+class WarehouseManagementApplicationTests {
 
 	@Test
 	void contextLoads() {
