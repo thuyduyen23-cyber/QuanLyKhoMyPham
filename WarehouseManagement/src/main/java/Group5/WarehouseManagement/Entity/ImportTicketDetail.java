@@ -1,4 +1,3 @@
-// ImportTicketDetail.java
 package Group5.WarehouseManagement.Entity;
 
 import java.math.BigDecimal;
@@ -12,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -20,7 +20,11 @@ import lombok.Setter;
 
 @Entity
 @Table(name = "import_ticket_details")
-@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
+@Getter 
+@Setter 
+@NoArgsConstructor 
+@AllArgsConstructor 
+@Builder
 public class ImportTicketDetail {
 
     @Id
@@ -28,11 +32,15 @@ public class ImportTicketDetail {
     @Column(name = "id")
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "receipt_id", nullable = false)
     private ImportTicket importTicket;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    public void setImportTicket(ImportTicket importTicket) {
+    this.importTicket = importTicket;
+    }
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
 
@@ -43,6 +51,14 @@ public class ImportTicketDetail {
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
 
-    @Column(name = "unit_price", precision = 15, scale = 2)
+    @Column(name = "unit_price", nullable = false, precision = 15, scale = 2)
     private BigDecimal unitPrice;
+
+    @Transient
+    public BigDecimal getSubtotal() {
+        if (quantity == null || unitPrice == null){
+            return BigDecimal.ZERO;
+        }
+        return unitPrice.multiply(BigDecimal.valueOf(quantity));
+    }
 }
