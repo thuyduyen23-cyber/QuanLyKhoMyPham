@@ -1,1 +1,13 @@
-quanlykho/src/main/resources/application.properties
+# VS Code settings
+.vscode/
+
+# Java build output
+target/
+bin/
+
+# Logs
+*.log
+
+# Application configs
+src/main/resources/application.properties
+WarehouseManagement/src/main/resources/application.properties
