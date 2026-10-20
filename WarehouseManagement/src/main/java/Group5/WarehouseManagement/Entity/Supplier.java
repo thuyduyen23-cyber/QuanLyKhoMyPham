@@ -1,5 +1,6 @@
 package Group5.WarehouseManagement.Entity;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.persistence.Column;
@@ -28,15 +29,19 @@ public class Supplier {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 150)
     private String name;
 
+    @Column(length = 10)
     private String phone;
 
+    @Column(length = 100)
     private String email;
 
+    @Column(length = 255)
     private String address;
 
     @OneToMany(mappedBy = "supplier")
-    private List<ImportTicket> importTickets;
+    @Builder.Default
+    private List<ImportTicket> importTickets = new ArrayList<>();
 }
