@@ -1,5 +1,27 @@
 package Group5.WarehouseManagement.Service;
 
+import Group5.WarehouseManagement.DTO.Request.UserCreateRequest;
+import Group5.WarehouseManagement.DTO.Request.UserUpdateRequest;
+import Group5.WarehouseManagement.DTO.Response.PageResponse;
+import Group5.WarehouseManagement.DTO.Response.UserResponse;
+
 public interface UserService {
-    
+
+    /** Tìm kiếm + lọc + phân trang người dùng. */
+    PageResponse<UserResponse> search(String keyword, String role, Long branchId,
+                                      int page, int size, String sortBy, String direction);
+
+    UserResponse getById(Long id);
+
+    UserResponse getByUsername(String username);
+
+    UserResponse create(UserCreateRequest request);
+
+    UserResponse update(Long id, UserUpdateRequest request);
+
+    /** Phân quyền nhanh: chỉ đổi role (ADMIN, MANAGER, STAFF). */
+    UserResponse changeRole(Long id, String role);
+
+    /** @param currentUsername tài khoản đang thao tác, dùng để chặn tự xóa chính mình. */
+    void delete(Long id, String currentUsername);
 }
