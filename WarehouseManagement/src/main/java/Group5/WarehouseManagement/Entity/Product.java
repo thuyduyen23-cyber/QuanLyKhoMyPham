@@ -37,6 +37,10 @@ public class Product {
     @JoinColumn(name = "category_id")
     private Category category;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "location_id")
+    private StorageLocation storageLocation; // Vị trí đặt sản phẩm trong kho (có thể để trống)
+
     @Column(name = "unit", length = 30)
     private String unit; // Cái, Hộp, Thùng, Kg...
 
