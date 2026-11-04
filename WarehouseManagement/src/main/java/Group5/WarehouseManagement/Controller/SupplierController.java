@@ -1,5 +1,7 @@
 package Group5.WarehouseManagement.Controller;
 
+import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,7 +29,6 @@ public class SupplierController {
 
     private final ISupplierService supplierService;
 
-    // Mọi người dùng đã đăng nhập đều được xem
     @GetMapping
     public ResponseEntity<PageResponse<SupplierResponse>> search(
             @RequestParam(required = false) String keyword,
@@ -43,7 +44,6 @@ public class SupplierController {
         return ResponseEntity.ok(supplierService.getById(id));
     }
 
-    // Thêm/sửa/xóa: chỉ ADMIN và MANAGER (Quản lý kho)
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
     public ResponseEntity<SupplierResponse> create(@Valid @RequestBody SupplierRequest request) {
@@ -59,8 +59,8 @@ public class SupplierController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
+    public ResponseEntity<Map<String, String>> delete(@PathVariable Long id) {
         supplierService.delete(id);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(Map.of("message", "Xóa nhà cung cấp thành công"));
     }
 }
