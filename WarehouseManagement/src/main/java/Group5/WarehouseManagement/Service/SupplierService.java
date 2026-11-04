@@ -19,6 +19,7 @@ import Group5.WarehouseManagement.Exception.ResourceNotFoundException;
 import Group5.WarehouseManagement.Mapper.SupplierMapper;
 import Group5.WarehouseManagement.Repository.SupplierRepository;
 import Group5.WarehouseManagement.Service.Implement.ISupplierService;
+import Group5.WarehouseManagement.Repository.ImportTicketRepository;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -31,6 +32,7 @@ public class SupplierService implements ISupplierService {
 
     private final SupplierRepository supplierRepository;
     private final SupplierMapper supplierMapper;
+    private final ImportTicketRepository importTicketRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -79,7 +81,7 @@ public class SupplierService implements ISupplierService {
     @Transactional
     public void delete(Long id) {
         Supplier supplier = findOrThrow(id);
-        if (!supplier.getImportTickets().isEmpty()) {
+        if (importTicketRepository.existsBySupplierId(id)) {
             throw new BadRequestException(
                     "Không thể xóa nhà cung cấp '" + supplier.getName() + "' vì đã có phiếu nhập kho");
         }

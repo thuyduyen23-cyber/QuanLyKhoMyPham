@@ -1,0 +1,28 @@
+package Group5.WarehouseManagement.Service.Implement;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import Group5.WarehouseManagement.DTO.Request.ImportTicketRequest;
+import Group5.WarehouseManagement.DTO.Response.ImportTicketResponse;
+import Group5.WarehouseManagement.DTO.Response.ImportTicketDetailResponse;
+import Group5.WarehouseManagement.DTO.Response.PageResponse;
+
+public interface IImportTicketService {
+
+    /**
+     * Lập phiếu nhập kho và cộng dồn tồn kho cho từng sản phẩm (một giao dịch duy nhất).
+     * @param username tài khoản đang đăng nhập, dùng làm người lập phiếu và lấy chi nhánh.
+     */
+    ImportTicketResponse create(ImportTicketRequest request, String username);
+
+    /** Xem chi tiết một phiếu nhập (cũng là dữ liệu để in phiếu). */
+    ImportTicketResponse getById(Long id);
+
+    /** Chỉ lấy danh sách dòng hàng (chi tiết) của một phiếu nhập. */
+    List<ImportTicketDetailResponse> getDetails(Long id);
+    
+    /** Lịch sử nhập kho: lọc theo khoảng ngày, nhà cung cấp, trạng thái; phân trang và sắp xếp. */
+    PageResponse<ImportTicketResponse> search(LocalDate from, LocalDate to, Long supplierId, String status,
+            int page, int size, String sortBy, String direction);
+}

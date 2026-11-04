@@ -55,4 +55,11 @@ public class Product {
     @Column(name = "status", length = 30)
     @Builder.Default
     private String status = "ACTIVE";
+
+    //tduyen them
+    @Column(name = "stock_quantity", nullable = false)
+    @Builder.Default
+    private Integer stockQuantity = 0;
+
+    
 }
