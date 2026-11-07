@@ -18,9 +18,19 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByUsername(String username);
 
+    boolean existsByCitizenId(String citizenId);
+    boolean existsByCitizenIdAndUserIdNot(String citizenId, Long userId);
+
+    boolean existsByPhoneNumber(String phoneNumber);
+    boolean existsByPhoneNumberAndUserIdNot(String phoneNumber, Long userId);
+
+    boolean existsByEmail(String email);
+    boolean existsByEmailAndUserIdNot(String email, Long userId);
+
     long countByRole(String role);
 
     boolean existsByBranch_BranchId(Long branchId);
+
     @Query("""
             SELECT u FROM User u LEFT JOIN u.branch b
             WHERE (LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))

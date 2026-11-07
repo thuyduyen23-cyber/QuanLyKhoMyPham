@@ -1,4 +1,5 @@
 package Group5.WarehouseManagement.Service.Implement;
+
 import java.util.Set;
 
 import org.springframework.data.domain.Page;
@@ -13,6 +14,7 @@ import Group5.WarehouseManagement.DTO.Response.PageResponse;
 import Group5.WarehouseManagement.DTO.Request.UserCreateRequest;
 import Group5.WarehouseManagement.DTO.Response.UserResponse;
 import Group5.WarehouseManagement.DTO.Request.UserUpdateRequest;
+import Group5.WarehouseManagement.DTO.Request.ProfileUpdateRequest;
 import Group5.WarehouseManagement.Entity.Branch;
 import Group5.WarehouseManagement.Entity.User;
 import Group5.WarehouseManagement.Enums.Role;
@@ -70,10 +72,35 @@ public class IUserService implements UserService {
     public UserResponse create(UserCreateRequest req) {
         String username = req.getUsername().trim();
         if (userRepository.existsByUsername(username)) {
-            throw new DuplicateResourceException("Tên đăng nhập '" + username + "' đã tồn tại");
+            throw new DuplicateResourceException("Tên đăng nhập '" + username + "' đã tồn tại trên hệ thống");
+        }
+
+        if (req.getCitizenId() != null && !req.getCitizenId().isBlank()) {
+            String citizenId = req.getCitizenId().trim();
+            if (userRepository.existsByCitizenId(citizenId)) {
+                throw new DuplicateResourceException("Số CCCD '" + citizenId + "' đã được đăng ký bởi nhân sự khác");
+            }
+        }
+
+        if (req.getPhoneNumber() != null && !req.getPhoneNumber().isBlank()) {
+            String phone = req.getPhoneNumber().trim();
+            if (userRepository.existsByPhoneNumber(phone)) {
+                throw new DuplicateResourceException("Số điện thoại '" + phone + "' đã được sử dụng trên hệ thống");
+            }
+        }
+
+        if (req.getEmail() != null && !req.getEmail().isBlank()) {
+            String email = req.getEmail().trim().toLowerCase();
+            if (userRepository.existsByEmail(email)) {
+                throw new DuplicateResourceException("Email '" + email + "' đã được sử dụng trên hệ thống");
+            }
         }
 
         Role role = Role.from(req.getRole());
+        if ((Role.MANAGER.equals(role) || Role.STAFF.equals(role)) && req.getBranchId() == null) {
+            throw new BadRequestException("Nhân sự vai trò " + role.name() + " bắt buộc phải được gán vào một chi nhánh/điểm kho cụ thể");
+        }
+
         Branch branch = resolveBranch(req.getBranchId());
 
         User user = userMapper.toEntity(req, branch);
@@ -92,6 +119,34 @@ public class IUserService implements UserService {
         // Không cho hạ quyền ADMIN cuối cùng
         if (Role.ADMIN.name().equals(user.getRole()) && newRole != Role.ADMIN) {
             ensureNotLastAdmin();
+        }
+
+        // Kiểm tra trùng lặp CCCD với người dùng khác
+        if (req.getCitizenId() != null && !req.getCitizenId().isBlank()) {
+            String citizenId = req.getCitizenId().trim();
+            if (userRepository.existsByCitizenIdAndUserIdNot(citizenId, id)) {
+                throw new DuplicateResourceException("Số CCCD '" + citizenId + "' đã được sử dụng bởi nhân sự khác");
+            }
+        }
+
+        // Kiểm tra trùng lặp Số điện thoại với người dùng khác
+        if (req.getPhoneNumber() != null && !req.getPhoneNumber().isBlank()) {
+            String phone = req.getPhoneNumber().trim();
+            if (userRepository.existsByPhoneNumberAndUserIdNot(phone, id)) {
+                throw new DuplicateResourceException("Số điện thoại '" + phone + "' đã được sử dụng bởi nhân sự khác");
+            }
+        }
+
+        // Kiểm tra trùng lặp Email với người dùng khác
+        if (req.getEmail() != null && !req.getEmail().isBlank()) {
+            String email = req.getEmail().trim().toLowerCase();
+            if (userRepository.existsByEmailAndUserIdNot(email, id)) {
+                throw new DuplicateResourceException("Email '" + email + "' đã được sử dụng bởi nhân sự khác");
+            }
+        }
+
+        if ((Role.MANAGER.equals(newRole) || Role.STAFF.equals(newRole)) && req.getBranchId() == null) {
+            throw new BadRequestException("Nhân sự vai trò " + newRole.name() + " bắt buộc phải được gán vào một chi nhánh/điểm kho cụ thể");
         }
 
         userMapper.updateEntity(user, req, resolveBranch(req.getBranchId()));
@@ -129,8 +184,51 @@ public class IUserService implements UserService {
             ensureNotLastAdmin();
         }
         userRepository.delete(user);
-        // Nếu user đã gắn với phiếu nhập/xuất/kiểm kê, DB sẽ ném lỗi khóa ngoại
-        // và GlobalExceptionHandler trả về 409.
+    }
+
+    @Transactional
+    @Override
+    public UserResponse updateProfile(String username, ProfileUpdateRequest req) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng '" + username + "'"));
+
+        // Kiểm tra trùng lặp CCCD với người dùng khác
+        if (req.getCitizenId() != null && !req.getCitizenId().isBlank()) {
+            String citizenId = req.getCitizenId().trim();
+            if (userRepository.existsByCitizenIdAndUserIdNot(citizenId, user.getUserId())) {
+                throw new DuplicateResourceException("Số CCCD '" + citizenId + "' đã được sử dụng bởi nhân sự khác");
+            }
+        }
+
+        // Kiểm tra trùng lặp SĐT với người dùng khác
+        if (req.getPhoneNumber() != null && !req.getPhoneNumber().isBlank()) {
+            String phone = req.getPhoneNumber().trim();
+            if (userRepository.existsByPhoneNumberAndUserIdNot(phone, user.getUserId())) {
+                throw new DuplicateResourceException("Số điện thoại '" + phone + "' đã được sử dụng bởi nhân sự khác");
+            }
+        }
+
+        // Kiểm tra trùng lặp Email với người dùng khác
+        if (req.getEmail() != null && !req.getEmail().isBlank()) {
+            String email = req.getEmail().trim().toLowerCase();
+            if (userRepository.existsByEmailAndUserIdNot(email, user.getUserId())) {
+                throw new DuplicateResourceException("Email '" + email + "' đã được sử dụng bởi nhân sự khác");
+            }
+        }
+
+        user.setFullName(req.getFullName().trim());
+        user.setPhoneNumber(req.getPhoneNumber().trim());
+        user.setCitizenId(req.getCitizenId().trim());
+        user.setEmail(req.getEmail().trim().toLowerCase());
+
+        if (req.getNewPassword() != null && !req.getNewPassword().isBlank()) {
+            if (req.getOldPassword() == null || !passwordEncoder.matches(req.getOldPassword(), user.getPassword())) {
+                throw new BadRequestException("Mật khẩu hiện tại không chính xác");
+            }
+            user.setPassword(passwordEncoder.encode(req.getNewPassword()));
+        }
+
+        return userMapper.toResponse(userRepository.save(user));
     }
 
     // ------------------------------------------------------------- HELPERS
