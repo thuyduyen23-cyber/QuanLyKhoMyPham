@@ -17,6 +17,8 @@ public class UserMapper {
                 .fullName(req.getFullName().trim())
                 .position(req.getPosition())
                 .phoneNumber(req.getPhoneNumber())
+                .citizenId(req.getCitizenId())
+                .email(req.getEmail())
                 .branch(branch)
                 .build();
     }
@@ -25,6 +27,8 @@ public class UserMapper {
         user.setFullName(req.getFullName().trim());
         user.setPosition(req.getPosition());
         user.setPhoneNumber(req.getPhoneNumber());
+        if (req.getCitizenId() != null) user.setCitizenId(req.getCitizenId());
+        if (req.getEmail() != null) user.setEmail(req.getEmail());
         user.setBranch(branch);
     }
 
@@ -37,6 +41,8 @@ public class UserMapper {
                 .position(user.getPosition())
                 .role(user.getRole())
                 .phoneNumber(user.getPhoneNumber())
+                .citizenId(user.getCitizenId())
+                .email(user.getEmail())
                 .branchId(b != null ? b.getBranchId() : null)
                 .branchName(b != null ? b.getBranchName() : null)
                 .build();

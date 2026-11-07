@@ -22,6 +22,8 @@ public class UserResponse {
     private String position;
     private String role;
     private String phoneNumber;
+    private String citizenId;
+    private String email;
     private Long branchId;
     private String branchName;
 }
