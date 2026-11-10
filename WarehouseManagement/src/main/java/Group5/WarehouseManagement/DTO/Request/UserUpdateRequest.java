@@ -41,7 +41,7 @@ public class UserUpdateRequest {
     private String citizenId;
 
     @NotBlank(message = "Email không được để trống")
-    @Pattern(regexp = "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", message = "Email không đúng định dạng chuẩn doanh nghiệp")
+    @Pattern(regexp = "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", message = "Email phải chứa ký tự @ và đúng định dạng chuẩn (Ví dụ: nhanvien@gmail.com)")
     @Size(max = 100, message = "Email tối đa 100 ký tự")
     private String email;
 
