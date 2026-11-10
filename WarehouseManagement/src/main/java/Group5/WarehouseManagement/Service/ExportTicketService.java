@@ -1,0 +1,194 @@
+package Group5.WarehouseManagement.Service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import Group5.WarehouseManagement.DTO.Request.ExportTicketDetailRequest;
+import Group5.WarehouseManagement.DTO.Request.ExportTicketRequest;
+import Group5.WarehouseManagement.DTO.Response.ExportTicketDetailResponse;
+import Group5.WarehouseManagement.DTO.Response.ExportTicketResponse;
+import Group5.WarehouseManagement.DTO.Response.PageResponse;
+import Group5.WarehouseManagement.Entity.Batch;
+import Group5.WarehouseManagement.Entity.Branch;
+import Group5.WarehouseManagement.Entity.ExportTicket;
+import Group5.WarehouseManagement.Entity.ExportTicketDetail;
+import Group5.WarehouseManagement.Entity.Product;
+import Group5.WarehouseManagement.Entity.User;
+import Group5.WarehouseManagement.Exception.BadRequestException;
+import Group5.WarehouseManagement.Exception.ResourceNotFoundException;
+import Group5.WarehouseManagement.Repository.BatchRepository;
+import Group5.WarehouseManagement.Repository.BranchRepository;
+import Group5.WarehouseManagement.Repository.ExportTicketDetailRepository;
+import Group5.WarehouseManagement.Repository.ExportTicketRepository;
+import Group5.WarehouseManagement.Repository.ProductRepository;
+import Group5.WarehouseManagement.Repository.UserRepository;
+import Group5.WarehouseManagement.Service.Implement.IExportTicketService;
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class ExportTicketService implements IExportTicketService {
+
+    private final ExportTicketRepository exportTicketRepository;
+    private final ExportTicketDetailRepository exportTicketDetailRepository;
+    private final ProductRepository productRepository;
+    private final BatchRepository batchRepository;
+    private final UserRepository userRepository;
+    private final BranchRepository branchRepository;
+
+    @Override
+    @Transactional
+    public ExportTicketResponse create(ExportTicketRequest request, String username) {
+        User employee = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản '" + username + "'"));
+
+        Branch branch = branchRepository.findById(request.getBranchId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chi nhánh với id = " + request.getBranchId()));
+
+        ExportTicket ticket = ExportTicket.builder()
+                .receiptDate(request.getReceiptDate() != null ? request.getReceiptDate() : LocalDateTime.now())
+                .employee(employee)
+                .branch(branch)
+                .exportType(request.getExportType() != null ? request.getExportType() : "SALE")
+                .status("COMPLETED")
+                .notes(request.getNotes())
+                .details(new ArrayList<>())
+                .build();
+
+        for (ExportTicketDetailRequest line : request.getDetails()) {
+            Product product = productRepository.findById(line.getProductId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm id = " + line.getProductId()));
+
+            int currentStock = product.getStockQuantity() != null ? product.getStockQuantity() : 0;
+            if (currentStock < line.getQuantity()) {
+                throw new BadRequestException("Sản phẩm '" + product.getProductName() + "' (SKU: " + product.getSku()
+                        + ") không đủ tồn kho để xuất. Tồn hiện tại: " + currentStock + ", yêu cầu: " + line.getQuantity());
+            }
+
+            Batch batch = null;
+            if (line.getBatchId() != null) {
+                batch = batchRepository.findById(line.getBatchId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lô hàng id = " + line.getBatchId()));
+            }
+
+            ExportTicketDetail detail = ExportTicketDetail.builder()
+                    .exportTicket(ticket)
+                    .product(product)
+                    .batch(batch)
+                    .quantity(line.getQuantity())
+                    .unitPrice(line.getUnitPrice())
+                    .build();
+
+            ticket.getDetails().add(detail);
+
+            // Cập nhật tồn kho sản phẩm (trừ đi số lượng xuất)
+            product.setStockQuantity(currentStock - line.getQuantity());
+            productRepository.save(product);
+        }
+
+        ExportTicket saved = exportTicketRepository.save(ticket);
+        return toResponse(saved);
+    }
+
+    @Override
+    public PageResponse<ExportTicketResponse> search(LocalDate from, LocalDate to, Long branchId, String status, String exportType,
+                                                     int page, int size, String sortBy, String direction) {
+        LocalDateTime fromTime = from != null ? from.atStartOfDay() : null;
+        LocalDateTime toTime = to != null ? to.atTime(23, 59, 59) : null;
+
+        Sort sort = Sort.by("desc".equalsIgnoreCase(direction) ? Sort.Direction.DESC : Sort.Direction.ASC,
+                            sortBy != null && !sortBy.isBlank() ? sortBy : "receiptDate");
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, size), sort);
+
+        Page<ExportTicket> pageResult = exportTicketRepository.searchTickets(
+                fromTime, toTime, branchId, status, exportType, pageable);
+
+        List<ExportTicketResponse> content = pageResult.getContent().stream()
+                .map(this::toResponse)
+                .collect(Collectors.toList());
+
+        return PageResponse.<ExportTicketResponse>builder()
+                .content(content)
+                .page(pageResult.getNumber())
+                .size(pageResult.getSize())
+                .totalElements(pageResult.getTotalElements())
+                .totalPages(pageResult.getTotalPages())
+                .last(pageResult.isLast())
+                .build();
+    }
+
+    @Override
+    public ExportTicketResponse getById(Long id) {
+        ExportTicket ticket = exportTicketRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất với id = " + id));
+        return toResponse(ticket);
+    }
+
+    @Override
+    public List<ExportTicketDetailResponse> getDetails(Long id) {
+        ExportTicket ticket = exportTicketRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu xuất với id = " + id));
+        return ticket.getDetails().stream().map(this::toDetailResponse).collect(Collectors.toList());
+    }
+
+    private ExportTicketResponse toResponse(ExportTicket ticket) {
+        BigDecimal total = BigDecimal.ZERO;
+        int totalQty = 0;
+        List<ExportTicketDetailResponse> detailResponses = new ArrayList<>();
+
+        if (ticket.getDetails() != null) {
+            for (ExportTicketDetail d : ticket.getDetails()) {
+                detailResponses.add(toDetailResponse(d));
+                BigDecimal price = d.getUnitPrice() != null ? d.getUnitPrice() : BigDecimal.ZERO;
+                int qty = d.getQuantity() != null ? d.getQuantity() : 0;
+                total = total.add(price.multiply(BigDecimal.valueOf(qty)));
+                totalQty += qty;
+            }
+        }
+
+        return ExportTicketResponse.builder()
+                .receiptId(ticket.getReceiptId())
+                .receiptDate(ticket.getReceiptDate())
+                .employeeId(ticket.getEmployee() != null ? ticket.getEmployee().getUserId() : null)
+                .employeeName(ticket.getEmployee() != null ? ticket.getEmployee().getFullName() : null)
+                .branchId(ticket.getBranch() != null ? ticket.getBranch().getBranchId() : null)
+                .branchName(ticket.getBranch() != null ? ticket.getBranch().getBranchName() : null)
+                .exportType(ticket.getExportType())
+                .status(ticket.getStatus())
+                .notes(ticket.getNotes())
+                .totalAmount(total)
+                .totalQuantity(totalQty)
+                .details(detailResponses)
+                .build();
+    }
+
+    private ExportTicketDetailResponse toDetailResponse(ExportTicketDetail d) {
+        BigDecimal price = d.getUnitPrice() != null ? d.getUnitPrice() : BigDecimal.ZERO;
+        int qty = d.getQuantity() != null ? d.getQuantity() : 0;
+        BigDecimal subtotal = price.multiply(BigDecimal.valueOf(qty));
+
+        return ExportTicketDetailResponse.builder()
+                .id(d.getId())
+                .productId(d.getProduct() != null ? d.getProduct().getProductId() : null)
+                .productName(d.getProduct() != null ? d.getProduct().getProductName() : null)
+                .sku(d.getProduct() != null ? d.getProduct().getSku() : null)
+                .unit(d.getProduct() != null ? d.getProduct().getUnit() : null)
+                .batchId(d.getBatch() != null ? d.getBatch().getBatchId() : null)
+                .batchCode(d.getBatch() != null ? d.getBatch().getBatchCode() : null)
+                .quantity(d.getQuantity())
+                .unitPrice(d.getUnitPrice())
+                .subtotal(subtotal)
+                .build();
+    }
+}
