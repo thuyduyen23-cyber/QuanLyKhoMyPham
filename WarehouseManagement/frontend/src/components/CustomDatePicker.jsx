@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, X } from 'lucide-react';
 
 export default function CustomDatePicker({
   value, // string 'YYYY-MM-DD'
@@ -15,6 +16,8 @@ export default function CustomDatePicker({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef(null);
+  const buttonRef = useRef(null);
+  const popupRef = useRef(null);
 
   // Initialize view date (year & month) from value or today
   const parseDate = (str) => {
@@ -36,6 +39,13 @@ export default function CustomDatePicker({
   const [viewYear, setViewYear] = useState(selectedDate ? selectedDate.getFullYear() : today.getFullYear());
   const [viewMonth, setViewMonth] = useState(selectedDate ? selectedDate.getMonth() : today.getMonth());
 
+  const [popupStyle, setPopupStyle] = useState({
+    top: 0,
+    left: 0,
+    width: 288,
+    placement: 'bottom',
+  });
+
   // Update view when value changes
   useEffect(() => {
     if (value) {
@@ -47,17 +57,100 @@ export default function CustomDatePicker({
     }
   }, [value]);
 
-  // Click outside to close
+  // Tính toán vị trí Popup lịch qua Portal (không bị cắt cụt bởi modal hay container cha)
+  const updatePosition = () => {
+    if (!buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+    const viewportWidth = window.innerWidth;
+
+    if (rect.bottom < 0 || rect.top > viewportHeight) {
+      setIsOpen(false);
+      return;
+    }
+
+    const popupHeight = 330; // Chiều cao chuẩn của popup lịch
+    const popupWidth = 288;
+    const spaceBelow = viewportHeight - rect.bottom;
+    const spaceAbove = rect.top;
+
+    // Ưu tiên mở xuống dưới; chỉ lật lên trên nếu phía dưới không đủ không gian (< 200px) và phía trên rộng hơn
+    const openUpward = spaceBelow < 200 && spaceAbove > spaceBelow;
+
+    // Căn lề trái, giữ lịch không bị tràn ra mép màn hình
+    let left = rect.left;
+    if (left + popupWidth > viewportWidth - 12) {
+      left = Math.max(12, viewportWidth - popupWidth - 12);
+    }
+    if (left < 12) left = 12;
+
+    let top = 0;
+    if (openUpward) {
+      top = Math.max(16, rect.top - popupHeight - 6);
+    } else {
+      top = rect.bottom + 6;
+      // Nếu mép dưới bị chạm đáy màn hình, đẩy nhẹ lên để nhìn thấy toàn bộ ngày
+      if (top + popupHeight > viewportHeight - 12) {
+        top = Math.max(16, viewportHeight - popupHeight - 12);
+      }
+    }
+
+    setPopupStyle({
+      top,
+      left,
+      width: popupWidth,
+      placement: openUpward ? 'top' : 'bottom',
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+  }, [isOpen, viewMonth, viewYear]);
+
+  // Lắng nghe sự kiện scroll và resize để bám dính vị trí
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleScrollOrResize = () => {
+      updatePosition();
+    };
+
+    window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+
+    return () => {
+      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+    };
+  }, [isOpen]);
+
+  // Đóng khi click ra ngoài hoặc bấm Escape
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      const clickedTrigger = containerRef.current && containerRef.current.contains(e.target);
+      const clickedPopup = popupRef.current && popupRef.current.contains(e.target);
+      if (!clickedTrigger && !clickedPopup) {
         setIsOpen(false);
       }
     };
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) {
+        setIsOpen(false);
+      }
+    };
+
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('touchstart', handleClickOutside);
+      window.addEventListener('keydown', handleKeyDown);
     }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen]);
 
   const handlePrevMonth = (e) => {
@@ -78,6 +171,16 @@ export default function CustomDatePicker({
     } else {
       setViewMonth(viewMonth + 1);
     }
+  };
+
+  const handlePrevYear = (e) => {
+    e.stopPropagation();
+    setViewYear(viewYear - 1);
+  };
+
+  const handleNextYear = (e) => {
+    e.stopPropagation();
+    setViewYear(viewYear + 1);
   };
 
   const formatDateStr = (y, m, d) => {
@@ -107,30 +210,29 @@ export default function CustomDatePicker({
     setIsOpen(false);
   };
 
-  // Generate calendar days
-  // Day of week: 0 = Sun, 1 = Mon ...
+  // Tính toán các ngày trong tháng
   const firstDayOfMonth = new Date(viewYear, viewMonth, 1).getDay();
-  // We want Monday as first day: Monday = 0, Sunday = 6
+  // Thứ 2 là ngày đầu tuần: Thứ 2 = 0, Chủ Nhật = 6
   const startOffset = (firstDayOfMonth + 6) % 7;
   const daysInCurrentMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const daysInPrevMonth = new Date(viewYear, viewMonth, 0).getDate();
 
   const days = [];
-  // Prev month padding
+  // Ngày của tháng trước
   for (let i = startOffset - 1; i >= 0; i--) {
     days.push({ day: daysInPrevMonth - i, isCurrentMonth: false });
   }
-  // Current month days
+  // Ngày của tháng hiện tại
   for (let i = 1; i <= daysInCurrentMonth; i++) {
     days.push({ day: i, isCurrentMonth: true });
   }
-  // Next month padding to make complete rows of 7
+  // Ngày của tháng sau bù đủ lưới
   const remaining = (7 - (days.length % 7)) % 7;
   for (let i = 1; i <= remaining; i++) {
     days.push({ day: i, isCurrentMonth: false });
   }
 
-  // Format display string
+  // Chuỗi hiển thị ngày DD/MM/YYYY
   const displayValue = selectedDate
     ? `${String(selectedDate.getDate()).padStart(2, '0')}/${String(selectedDate.getMonth() + 1).padStart(2, '0')}/${selectedDate.getFullYear()}`
     : '';
@@ -142,10 +244,179 @@ export default function CustomDatePicker({
 
   const weekDayHeaders = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
+  // Popup Lịch được đưa trực tiếp vào document.body bằng React Portal:
+  // Đảm bảo không bao giờ bị cắt cụt bởi container dòng hàng hoặc modal
+  const calendarPortal = isOpen && typeof document !== 'undefined' ? (
+    createPortal(
+      <div
+        ref={popupRef}
+        style={{
+          position: 'fixed',
+          top: `${popupStyle.top}px`,
+          left: `${popupStyle.left}px`,
+          width: `${popupStyle.width}px`,
+          zIndex: 99999,
+        }}
+        className={`bg-white ${rounded} shadow-2xl shadow-slate-900/30 border border-[#BDEFD4] p-3.5 animate-in fade-in zoom-in-95 duration-100 select-none`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header: Bộ chọn Năm & Tháng nhanh */}
+        <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#E2F5EA]">
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={handlePrevYear}
+              className="p-1 rounded-lg text-slate-400 hover:text-[#036666] hover:bg-[#F0FAF5] transition-colors cursor-pointer"
+              title="Lùi 1 năm"
+            >
+              <ChevronsLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handlePrevMonth}
+              className="p-1 rounded-lg text-[#036666] hover:bg-[#F0FAF5] transition-colors cursor-pointer"
+              title="Tháng trước"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 font-bold text-xs text-[#036666] tracking-tight">
+            <select
+              value={viewMonth}
+              onChange={(e) => setViewMonth(Number(e.target.value))}
+              className="bg-transparent font-bold text-xs text-[#036666] focus:outline-none cursor-pointer hover:bg-[#F0FAF5] px-1 py-0.5 rounded"
+            >
+              {monthNames.map((name, i) => (
+                <option key={i} value={i}>{name}</option>
+              ))}
+            </select>
+            <span>-</span>
+            <select
+              value={viewYear}
+              onChange={(e) => setViewYear(Number(e.target.value))}
+              className="bg-transparent font-bold text-xs text-[#036666] focus:outline-none cursor-pointer hover:bg-[#F0FAF5] px-1 py-0.5 rounded"
+            >
+              {Array.from({ length: 21 }, (_, i) => 2020 + i).map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              className="p-1 rounded-lg text-[#036666] hover:bg-[#F0FAF5] transition-colors cursor-pointer"
+              title="Tháng sau"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleNextYear}
+              className="p-1 rounded-lg text-slate-400 hover:text-[#036666] hover:bg-[#F0FAF5] transition-colors cursor-pointer"
+              title="Tới 1 năm"
+            >
+              <ChevronsRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Hàng các thứ trong tuần */}
+        <div className="grid grid-cols-7 gap-1 text-center mb-1">
+          {weekDayHeaders.map((wd, i) => (
+            <div
+              key={wd}
+              className={`text-[11px] font-bold py-1 ${
+                i === 6 ? 'text-rose-500' : 'text-[#358F80]'
+              }`}
+            >
+              {wd}
+            </div>
+          ))}
+        </div>
+
+        {/* Lưới các ngày trong tháng (Hiển thị đầy đủ 100%, không bao giờ bị cắt) */}
+        <div className="grid grid-cols-7 gap-1 text-center">
+          {days.map((item, idx) => {
+            if (!item.isCurrentMonth) {
+              return (
+                <div
+                  key={idx}
+                  className="py-1.5 text-xs text-slate-300 font-normal select-none"
+                >
+                  {item.day}
+                </div>
+              );
+            }
+
+            const isSelected =
+              selectedDate &&
+              selectedDate.getFullYear() === viewYear &&
+              selectedDate.getMonth() === viewMonth &&
+              selectedDate.getDate() === item.day;
+
+            const isToday =
+              today.getFullYear() === viewYear &&
+              today.getMonth() === viewMonth &&
+              today.getDate() === item.day;
+
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleSelectDay(item.day)}
+                className={`py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer flex items-center justify-center ${
+                  isSelected
+                    ? 'bg-gradient-to-r from-[#248277] to-[#358F80] text-white font-bold shadow-md shadow-[#248277]/30 scale-105'
+                    : isToday
+                    ? 'border border-[#248277] text-[#036666] font-bold bg-[#F0FAF5] hover:bg-[#EBF9F1]'
+                    : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666]'
+                }`}
+              >
+                {item.day}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Nút tác vụ nhanh: Hôm nay / Xóa / Đóng */}
+        <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#E2F5EA] text-[11px]">
+          <button
+            type="button"
+            onClick={handleSelectToday}
+            className="text-[#248277] hover:text-[#036666] font-bold hover:underline cursor-pointer"
+          >
+            Hôm nay
+          </button>
+          {value && (
+            <button
+              type="button"
+              onClick={handleClear}
+              className="text-rose-600 hover:text-rose-800 font-semibold hover:underline cursor-pointer"
+            >
+              Xóa ngày
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsOpen(false)}
+            className="text-slate-500 hover:text-slate-800 font-medium px-2 py-0.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+          >
+            Đóng
+          </button>
+        </div>
+      </div>,
+      document.body
+    )
+  ) : null;
+
   return (
     <div className={`relative ${className}`} ref={containerRef}>
       {/* Trigger Button */}
       <button
+        ref={buttonRef}
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setIsOpen(!isOpen)}
@@ -188,118 +459,8 @@ export default function CustomDatePicker({
         />
       )}
 
-      {/* Calendar Popup */}
-      {isOpen && (
-        <div className={`absolute left-0 top-full mt-1.5 bg-white ${rounded} shadow-xl shadow-[#248277]/15 border border-[#BDEFD4] p-3.5 z-50 animate-in fade-in zoom-in-95 duration-150 w-72`}>
-          {/* Header: Month & Year Selector */}
-          <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#E2F5EA]">
-            <button
-              type="button"
-              onClick={handlePrevMonth}
-              className="p-1 rounded-xl text-[#036666] hover:bg-[#F0FAF5] transition-colors cursor-pointer"
-              title="Tháng trước"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <div className="font-bold text-xs text-[#036666] tracking-tight">
-              {monthNames[viewMonth]} năm {viewYear}
-            </div>
-            <button
-              type="button"
-              onClick={handleNextMonth}
-              className="p-1 rounded-xl text-[#036666] hover:bg-[#F0FAF5] transition-colors cursor-pointer"
-              title="Tháng sau"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Weekday Row */}
-          <div className="grid grid-cols-7 gap-1 text-center mb-1">
-            {weekDayHeaders.map((wd, i) => (
-              <div
-                key={wd}
-                className={`text-[11px] font-bold py-1 ${
-                  i === 6 ? 'text-rose-500' : 'text-[#358F80]'
-                }`}
-              >
-                {wd}
-              </div>
-            ))}
-          </div>
-
-          {/* Days Grid */}
-          <div className="grid grid-cols-7 gap-1 text-center">
-            {days.map((item, idx) => {
-              if (!item.isCurrentMonth) {
-                return (
-                  <div
-                    key={idx}
-                    className="py-1.5 text-xs text-slate-300 font-normal select-none"
-                  >
-                    {item.day}
-                  </div>
-                );
-              }
-
-              const isSelected =
-                selectedDate &&
-                selectedDate.getFullYear() === viewYear &&
-                selectedDate.getMonth() === viewMonth &&
-                selectedDate.getDate() === item.day;
-
-              const isToday =
-                today.getFullYear() === viewYear &&
-                today.getMonth() === viewMonth &&
-                today.getDate() === item.day;
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleSelectDay(item.day)}
-                  className={`py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer flex items-center justify-center ${
-                    isSelected
-                      ? 'bg-gradient-to-r from-[#248277] to-[#358F80] text-white font-bold shadow-md shadow-[#248277]/30 scale-105'
-                      : isToday
-                      ? 'border border-[#248277] text-[#036666] font-bold bg-[#F0FAF5] hover:bg-[#EBF9F1]'
-                      : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666]'
-                  }`}
-                >
-                  {item.day}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Footer Controls */}
-          <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#E2F5EA] text-[11px]">
-            <button
-              type="button"
-              onClick={handleSelectToday}
-              className="text-[#248277] hover:text-[#036666] font-bold hover:underline cursor-pointer"
-            >
-              Hôm nay
-            </button>
-            {value && (
-              <button
-                type="button"
-                onClick={handleClear}
-                className="text-rose-600 hover:text-rose-800 font-semibold hover:underline cursor-pointer"
-              >
-                Xóa ngày
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="text-slate-500 hover:text-slate-800 font-medium px-2 py-0.5 rounded-lg hover:bg-slate-100 transition-colors"
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Render Popup Lịch qua Portal */}
+      {calendarPortal}
     </div>
   );
 }

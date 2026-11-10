@@ -98,6 +98,7 @@ export default function PrintInvoiceModal({ isOpen, onClose, ticket, type = 'IMP
                 <th className="py-2 px-3 border-r border-slate-300 text-left">Tên mỹ phẩm</th>
                 <th className="py-2 px-2 border-r border-slate-300 text-center">ĐVT</th>
                 <th className="py-2 px-2 border-r border-slate-300 text-center">Số Lô</th>
+                <th className="py-2 px-2 border-r border-slate-300 text-center">NSX</th>
                 <th className="py-2 px-2 border-r border-slate-300 text-center">HSD</th>
                 <th className="py-2 px-2 border-r border-slate-300 text-center">SL</th>
                 <th className="py-2 px-3 border-r border-slate-300 text-right">Đơn giá</th>
@@ -112,6 +113,7 @@ export default function PrintInvoiceModal({ isOpen, onClose, ticket, type = 'IMP
                   <td className="py-2 px-3 border-r border-slate-200 font-semibold text-slate-900">{d.productName}</td>
                   <td className="py-2 px-2 border-r border-slate-200 text-center">{d.unit || 'Hộp'}</td>
                   <td className="py-2 px-2 border-r border-slate-200 text-center font-mono">{d.batchCode || 'LOT-2026'}</td>
+                  <td className="py-2 px-2 border-r border-slate-200 text-center">{d.manufactureDate || 'N/A'}</td>
                   <td className="py-2 px-2 border-r border-slate-200 text-center">{d.expiryDate || 'N/A'}</td>
                   <td className="py-2 px-2 border-r border-slate-200 text-center font-bold text-slate-900">{d.quantity}</td>
                   <td className="py-2 px-3 border-r border-slate-200 text-right">{formatVND(d.unitPrice)}</td>
@@ -121,7 +123,7 @@ export default function PrintInvoiceModal({ isOpen, onClose, ticket, type = 'IMP
             </tbody>
             <tfoot>
               <tr className="bg-slate-100 font-bold border-t-2 border-slate-300">
-                <td colSpan="6" className="py-2.5 px-3 text-right border-r border-slate-300 uppercase">
+                <td colSpan="7" className="py-2.5 px-3 text-right border-r border-slate-300 uppercase">
                   Tổng cộng:
                 </td>
                 <td className="py-2.5 px-2 text-center border-r border-slate-300 text-forest-950 font-black">

@@ -39,4 +39,8 @@ public class Batch {
 
     @Column(name = "expiry_date")
     private LocalDate expiryDate;
+
+    @Column(name = "quantity")
+    @Builder.Default
+    private Integer quantity = 0;
 }

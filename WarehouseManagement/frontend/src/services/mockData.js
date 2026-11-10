@@ -34,7 +34,9 @@ export const initialProducts = [
     status: "ACTIVE",
     stockQuantity: 85,
     isLowStock: false,
-    brand: "La Roche-Posay"
+    brand: "La Roche-Posay",
+    manufactureDate: "2024-01-10",
+    expiryDate: "2025-07-10"
   },
   {
     productId: 2,
@@ -50,7 +52,9 @@ export const initialProducts = [
     status: "ACTIVE",
     stockQuantity: 120,
     isLowStock: false,
-    brand: "M.A.C"
+    brand: "M.A.C",
+    manufactureDate: "2026-03-01",
+    expiryDate: "2029-03-01"
   },
   {
     productId: 3,
@@ -66,7 +70,9 @@ export const initialProducts = [
     status: "ACTIVE",
     stockQuantity: 18,
     isLowStock: true,
-    brand: "Anessa"
+    brand: "Anessa",
+    manufactureDate: "2025-01-15",
+    expiryDate: "2026-12-18"
   },
   {
     productId: 4,
@@ -82,7 +88,9 @@ export const initialProducts = [
     status: "ACTIVE",
     stockQuantity: 8,
     isLowStock: true,
-    brand: "Bioderma"
+    brand: "Bioderma",
+    manufactureDate: "2023-10-01",
+    expiryDate: "2026-10-20"
   },
   {
     productId: 5,
@@ -161,7 +169,7 @@ export const initialProducts = [
     maxStock: 100,
     status: "INACTIVE",
     stockQuantity: 0,
-    isLowStock: true,
+    isLowStock: false,
     brand: "Simple"
   },
   {
@@ -177,7 +185,7 @@ export const initialProducts = [
     maxStock: 80,
     status: "INACTIVE",
     stockQuantity: 3,
-    isLowStock: true,
+    isLowStock: false,
     brand: "Avene"
   }
 ];
@@ -188,10 +196,23 @@ export const initialBatches = [
     productId: 1,
     productName: "Serum Phục Hồi Da La Roche-Posay Hyalu B5 30ml",
     sku: "SKU-LAROCHE-B5",
-    batchCode: "LOT-B5-2026A",
-    manufactureDate: "2026-05-10",
-    expiryDate: "2028-05-10",
-    daysUntilExpiry: 550,
+    batchCode: "LOT-B5-2024A",
+    manufactureDate: "2024-01-10",
+    expiryDate: "2025-07-10",
+    quantity: 20,
+    daysUntilExpiry: 60,
+    expiryStatus: "EXPIRING_SOON"
+  },
+  {
+    batchId: 5,
+    productId: 1,
+    productName: "Serum Phục Hồi Da La Roche-Posay Hyalu B5 30ml",
+    sku: "SKU-LAROCHE-B5",
+    batchCode: "LOT-B5-2025B",
+    manufactureDate: "2025-06-15",
+    expiryDate: "2028-06-15",
+    quantity: 65,
+    daysUntilExpiry: 580,
     expiryStatus: "VALID"
   },
   {
@@ -202,6 +223,7 @@ export const initialBatches = [
     batchCode: "LOT-ANE-2025D",
     manufactureDate: "2025-01-15",
     expiryDate: "2026-12-18",
+    quantity: 18,
     daysUntilExpiry: 41,
     expiryStatus: "EXPIRING_SOON"
   },
@@ -213,6 +235,7 @@ export const initialBatches = [
     batchCode: "LOT-BIO-2024X",
     manufactureDate: "2023-10-01",
     expiryDate: "2026-10-20",
+    quantity: 8,
     daysUntilExpiry: -18,
     expiryStatus: "EXPIRED"
   },
@@ -224,6 +247,7 @@ export const initialBatches = [
     batchCode: "LOT-MAC-2026C",
     manufactureDate: "2026-03-01",
     expiryDate: "2029-03-01",
+    quantity: 120,
     daysUntilExpiry: 845,
     expiryStatus: "VALID"
   }

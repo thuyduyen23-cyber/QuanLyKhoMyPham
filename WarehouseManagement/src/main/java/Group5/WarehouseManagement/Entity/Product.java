@@ -1,6 +1,7 @@
 package Group5.WarehouseManagement.Entity;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -61,5 +62,9 @@ public class Product {
     @Builder.Default
     private Integer stockQuantity = 0;
 
-    
+    @Column(name = "manufacture_date")
+    private LocalDate manufactureDate;
+
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
 }

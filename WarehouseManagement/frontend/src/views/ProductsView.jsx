@@ -21,6 +21,7 @@ import { warehouseService } from '../services/warehouseService';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/Modal';
 import CustomSelect from '../components/CustomSelect';
+import CustomDatePicker from '../components/CustomDatePicker';
 import { ButterflyLogo } from '../components/ButterflyLogo';
 
 export default function ProductsView({ initialCategoryId = '', initialFilterStock = 'all', onClearCategory, onClearFilterStock }) {
@@ -61,7 +62,9 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
     sellingPrice: '',
     minStock: 15,
     maxStock: 250,
-    stockQuantity: 50,
+    stockQuantity: 0,
+    manufactureDate: '',
+    expiryDate: '',
     status: 'ACTIVE'
   });
   const [saving, setSaving] = useState(false);
@@ -111,7 +114,9 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
       sellingPrice: '',
       minStock: 15,
       maxStock: 250,
-      stockQuantity: 50,
+      stockQuantity: 0,
+      manufactureDate: '',
+      expiryDate: '',
       status: 'ACTIVE'
     });
     setErrorMsg('');
@@ -130,6 +135,8 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
       minStock: p.minStock,
       maxStock: p.maxStock,
       stockQuantity: p.stockQuantity,
+      manufactureDate: p.manufactureDate || '',
+      expiryDate: p.expiryDate || '',
       status: p.status
     });
     setErrorMsg('');
@@ -141,10 +148,14 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
     setSaving(true);
     setErrorMsg('');
     try {
+      const payload = {
+        ...formData,
+        stockQuantity: editingProduct ? (Number(formData.stockQuantity) || 0) : 0
+      };
       if (editingProduct) {
-        await warehouseService.updateProduct(editingProduct.productId, formData);
+        await warehouseService.updateProduct(editingProduct.productId, payload);
       } else {
-        await warehouseService.createProduct(formData);
+        await warehouseService.createProduct(payload);
       }
       setIsModalOpen(false);
       await loadProducts();
@@ -220,10 +231,10 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
       const matchCategory =
         !selectedCategory || String(p.categoryId) === String(selectedCategory);
 
-      // 3. Stock filter
+      // 3. Stock filter: Chỉ tính hàng sắp hết cho các sản phẩm đang kinh doanh (ACTIVE). Sản phẩm ngừng bán thì hết hàng không cảnh báo.
       const matchStock =
         filterStock === 'all' ||
-        (filterStock === 'low' && p.stockQuantity <= (p.minStock || 10));
+        (filterStock === 'low' && p.status === 'ACTIVE' && p.stockQuantity <= (p.minStock || 10));
 
       // 4. Status filter (Tất cả, Đang bán, Ngừng bán)
       const matchStatus =
@@ -271,7 +282,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
 
   // Stock & Status summary
   const totalStockQuantity = filteredProducts.reduce((sum, p) => sum + (p.stockQuantity || 0), 0);
-  const lowStockCount = filteredProducts.filter((p) => p.stockQuantity <= (p.minStock || 10)).length;
+  const lowStockCount = filteredProducts.filter((p) => p.status === 'ACTIVE' && p.stockQuantity <= (p.minStock || 10)).length;
   const countActive = products.filter(p => p.status === 'ACTIVE').length;
   const countInactive = products.filter(p => p.status === 'INACTIVE' || p.status === 'DISCONTINUED').length;
 
@@ -629,7 +640,8 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                 </tr>
               ) : (
                 filteredProducts.map((p) => {
-                  const isLow = p.stockQuantity <= (p.minStock || 10);
+                  const isInactive = p.status === 'INACTIVE' || p.status === 'DISCONTINUED';
+                  const isLow = !isInactive && p.stockQuantity <= (p.minStock || 10);
                   return (
                     <tr key={p.productId} className="hover:bg-slate-50/70 transition-colors">
                       {/* Name & SKU */}
@@ -640,9 +652,16 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                           </div>
                           <div>
                             <p className="font-bold text-slate-900 leading-snug">{p.productName}</p>
-                            <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded font-medium">
-                              {p.sku}
-                            </span>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded font-medium">
+                                {p.sku}
+                              </span>
+                              {p.expiryDate && (
+                                <span className="text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-medium">
+                                  HSD: {p.expiryDate}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -672,7 +691,9 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                         <div className="inline-flex flex-col items-center">
                           <span
                             className={`font-black text-xs px-2.5 py-0.5 rounded-full ${
-                              isLow
+                              isInactive
+                                ? 'bg-slate-100 text-slate-500 border border-slate-200'
+                                : isLow
                                 ? 'bg-rose-100 text-rose-700 border border-rose-200 animate-pulse'
                                 : 'bg-emerald-100 text-emerald-800'
                             }`}
@@ -840,14 +861,26 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Tồn kho hiện tại</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+                <span>Số lượng tồn kho</span>
+                {!editingProduct && (
+                  <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    Khởi tạo: 0
+                  </span>
+                )}
+              </label>
               <input
                 type="number"
-                min="0"
-                value={formData.stockQuantity}
-                onChange={(e) => setFormData({ ...formData, stockQuantity: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                disabled
+                readOnly
+                value={editingProduct ? (formData.stockQuantity || 0) : 0}
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-600 cursor-not-allowed select-none"
               />
+              <p className="text-[10px] text-slate-400 mt-1 italic">
+                {!editingProduct
+                  ? "🔒 Tồn kho ban đầu cố định = 0. Số lượng chỉ tăng khi lập Phiếu Nhập Kho kèm Lô & Hạn sử dụng (FEFO)."
+                  : "🔒 Số lượng tồn kho được quản lý tự động qua Phiếu Nhập / Phiếu Xuất kho."}
+              </p>
             </div>
 
             <div>
@@ -861,6 +894,27 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                 ]}
                 placeholder="-- Trạng thái --"
                 required={true}
+                rounded="rounded-2xl"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Ngày sản xuất (NSX tiêu chuẩn)</label>
+              <CustomDatePicker
+                value={formData.manufactureDate || ''}
+                onChange={(val) => setFormData({ ...formData, manufactureDate: val })}
+                placeholder="Chọn ngày sản xuất..."
+                rounded="rounded-2xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Hạn sử dụng (HSD tiêu chuẩn)</label>
+              <CustomDatePicker
+                value={formData.expiryDate || ''}
+                onChange={(val) => setFormData({ ...formData, expiryDate: val })}
+                placeholder="Chọn hạn sử dụng..."
                 rounded="rounded-2xl"
               />
             </div>

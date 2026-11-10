@@ -609,6 +609,8 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                   <tr>
                     <th className="py-2 px-3 text-left">Sản phẩm</th>
                     <th className="py-2 px-2 text-center">Số lô</th>
+                    <th className="py-2 px-2 text-center">NSX</th>
+                    <th className="py-2 px-2 text-center">HSD (FEFO)</th>
                     <th className="py-2 px-2 text-center">Số lượng</th>
                     <th className="py-2 px-3 text-right">Đơn giá</th>
                     <th className="py-2 px-3 text-right">Thành tiền</th>
@@ -616,10 +618,12 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {selectedTicket.details?.map((d, i) => (
-                    <tr key={i}>
+                    <tr key={i} className="hover:bg-slate-50/50">
                       <td className="py-2.5 px-3 font-semibold text-slate-800">{d.productName}</td>
-                      <td className="py-2.5 px-2 text-center font-mono">{d.batchCode || 'N/A'}</td>
-                      <td className="py-2.5 px-2 text-center font-bold">{d.quantity}</td>
+                      <td className="py-2.5 px-2 text-center font-mono font-medium text-slate-700">{d.batchCode || 'N/A'}</td>
+                      <td className="py-2.5 px-2 text-center text-slate-600">{d.manufactureDate || 'N/A'}</td>
+                      <td className="py-2.5 px-2 text-center font-medium text-amber-700">{d.expiryDate || 'N/A'}</td>
+                      <td className="py-2.5 px-2 text-center font-bold text-slate-900">{d.quantity}</td>
                       <td className="py-2.5 px-3 text-right">{formatVND(d.unitPrice)}</td>
                       <td className="py-2.5 px-3 text-right font-bold text-[#036666]">{formatVND(d.subtotal)}</td>
                     </tr>
@@ -627,7 +631,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-50 font-bold border-t border-slate-200">
-                    <td colSpan="4" className="py-2.5 px-3 text-right uppercase">Tổng cộng:</td>
+                    <td colSpan="6" className="py-2.5 px-3 text-right uppercase">Tổng cộng:</td>
                     <td className="py-2.5 px-3 text-right text-[#036666] font-black text-sm">{formatVND(selectedTicket.totalAmount)}</td>
                   </tr>
                 </tfoot>
@@ -708,6 +712,18 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
             </div>
           </div>
 
+          <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-start gap-2.5">
+            <div className="p-1 rounded-md bg-emerald-100 text-emerald-700 mt-0.5 shrink-0">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            </div>
+            <div>
+              <p className="font-bold text-emerald-900">Quy tắc FEFO tự động (First Expired, First Out):</p>
+              <p className="text-[11px] text-emerald-700 mt-0.5 leading-relaxed">
+                Hệ thống tự động ưu tiên xuất lô cận hạn trước. Khi số lượng xuất lớn hơn số lượng tồn của lô sắp hết hạn, hệ thống sẽ tự động phân bổ và lưu thành 2 dòng chi tiết (lô sắp hết hạn + lô mới) trong cơ sở dữ liệu và in đủ NSX, HSD trên hóa đơn.
+              </p>
+            </div>
+          </div>
+
           {/* Product Lines */}
           <div className="space-y-2 pt-2">
             <div className="flex items-center justify-between">
@@ -724,7 +740,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
               </button>
             </div>
 
-            <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
               {details.map((line, idx) => {
                 const prod = products.find(p => p.productId === Number(line.productId));
                 const availableBatches = batches.filter(b => b.productId === Number(line.productId));

@@ -1,6 +1,7 @@
 package Group5.WarehouseManagement.DTO.Response;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -28,4 +29,6 @@ public class ProductResponse {
     private String status;
     private Integer stockQuantity;
     private Boolean isLowStock;
+    private LocalDate manufactureDate;
+    private LocalDate expiryDate;
 }

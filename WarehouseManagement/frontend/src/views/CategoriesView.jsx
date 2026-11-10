@@ -136,7 +136,7 @@ export default function CategoriesView({ onNavigateToProducts }) {
     0
   );
   const catLowStock = categoryProducts.filter(
-    (p) => p.stockQuantity <= (p.minStock || 10)
+    (p) => p.status === 'ACTIVE' && p.stockQuantity <= (p.minStock || 10)
   ).length;
 
   return (
@@ -302,7 +302,8 @@ export default function CategoriesView({ onNavigateToProducts }) {
                     </tr>
                   ) : (
                     filteredCategoryProducts.map((p) => {
-                      const isLowStock = p.stockQuantity <= (p.minStock || 10);
+                      const isInactive = p.status === 'INACTIVE' || p.status === 'DISCONTINUED';
+                      const isLowStock = !isInactive && p.stockQuantity <= (p.minStock || 10);
                       return (
                         <tr key={p.productId} className="hover:bg-slate-50/70 transition-colors">
                           <td className="py-3.5 px-4 font-mono font-bold text-slate-700">
@@ -323,7 +324,9 @@ export default function CategoriesView({ onNavigateToProducts }) {
                           <td className="py-3.5 px-3 text-center">
                             <span
                               className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-full text-[11px] ${
-                                isLowStock
+                                isInactive
+                                  ? 'bg-slate-100 text-slate-500 border border-slate-200'
+                                  : isLowStock
                                   ? 'bg-rose-100 text-rose-700 border border-rose-200'
                                   : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
                               }`}

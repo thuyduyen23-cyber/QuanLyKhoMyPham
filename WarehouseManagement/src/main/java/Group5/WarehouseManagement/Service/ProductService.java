@@ -94,7 +94,9 @@ public class ProductService implements IProductService {
                 .minStock(request.getMinStock() != null ? request.getMinStock() : 10)
                 .maxStock(request.getMaxStock() != null ? request.getMaxStock() : 500)
                 .status(request.getStatus() != null ? request.getStatus().toUpperCase() : "ACTIVE")
-                .stockQuantity(request.getStockQuantity() != null ? request.getStockQuantity() : 0)
+                .stockQuantity(0) // Sản phẩm mới tạo luôn luôn có tồn kho ban đầu = 0; số lượng chỉ tăng khi có Phiếu Nhập Kho
+                .manufactureDate(request.getManufactureDate())
+                .expiryDate(request.getExpiryDate())
                 .build();
 
         return toResponse(productRepository.save(product));
@@ -126,6 +128,8 @@ public class ProductService implements IProductService {
         if (request.getMaxStock() != null) product.setMaxStock(request.getMaxStock());
         if (request.getStatus() != null) product.setStatus(request.getStatus().toUpperCase());
         if (request.getStockQuantity() != null) product.setStockQuantity(request.getStockQuantity());
+        if (request.getManufactureDate() != null) product.setManufactureDate(request.getManufactureDate());
+        if (request.getExpiryDate() != null) product.setExpiryDate(request.getExpiryDate());
 
         return toResponse(productRepository.save(product));
     }
@@ -156,7 +160,12 @@ public class ProductService implements IProductService {
     }
 
     private ProductResponse toResponse(Product p) {
-        boolean isLow = p.getMinStock() != null && p.getStockQuantity() != null && p.getStockQuantity() <= p.getMinStock();
+        // Chỉ cảnh báo sắp hết hàng nếu sản phẩm đang ở trạng thái kinh doanh bình thường (ACTIVE).
+        // Nếu sản phẩm đã ngừng bán (INACTIVE) thì hết hàng là bình thường, không cần cảnh báo.
+        boolean isLow = "ACTIVE".equalsIgnoreCase(p.getStatus())
+                && p.getMinStock() != null
+                && p.getStockQuantity() != null
+                && p.getStockQuantity() <= p.getMinStock();
         return ProductResponse.builder()
                 .productId(p.getProductId())
                 .sku(p.getSku())
@@ -171,6 +180,8 @@ public class ProductService implements IProductService {
                 .status(p.getStatus())
                 .stockQuantity(p.getStockQuantity())
                 .isLowStock(isLow)
+                .manufactureDate(p.getManufactureDate())
+                .expiryDate(p.getExpiryDate())
                 .build();
     }
 }

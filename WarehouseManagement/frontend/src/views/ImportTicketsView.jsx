@@ -611,19 +611,29 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
               </button>
             </div>
 
-            <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
               {details.map((line, idx) => (
                 <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2 items-center text-xs">
                   {/* Product */}
                   <div className="col-span-12 sm:col-span-4">
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Sản phẩm mỹ phẩm</label>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <label className="block text-[10px] font-semibold text-slate-500">Sản phẩm mỹ phẩm</label>
+                      {(() => {
+                        const sel = products.find(p => p.productId === Number(line.productId));
+                        return sel ? (
+                          <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                            Tồn: {sel.stockQuantity || 0} {sel.unit || ''}
+                          </span>
+                        ) : null;
+                      })()}
+                    </div>
                     <CustomSelect
                       value={line.productId}
                       onChange={(val) => updateLine(idx, 'productId', val)}
                       options={products.map((p) => ({
                         value: p.productId,
                         label: p.productName,
-                        sublabel: p.sku
+                        sublabel: `Mã: ${p.sku} • Tồn hiện tại: ${p.stockQuantity || 0} ${p.unit || ''}`
                       }))}
                       placeholder="-- Chọn sản phẩm --"
                       rounded="rounded-xl"

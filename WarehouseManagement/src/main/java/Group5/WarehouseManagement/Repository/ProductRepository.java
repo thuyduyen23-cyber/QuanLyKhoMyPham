@@ -28,10 +28,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                  @Param("status") String status,
                                  Pageable pageable);
 
-    @Query("SELECT p FROM Product p WHERE p.minStock IS NOT NULL AND p.stockQuantity <= p.minStock")
+    @Query("SELECT p FROM Product p WHERE p.status = 'ACTIVE' AND p.minStock IS NOT NULL AND p.stockQuantity <= p.minStock")
     List<Product> findLowStockProducts();
 
-    @Query("SELECT COUNT(p) FROM Product p WHERE p.minStock IS NOT NULL AND p.stockQuantity <= p.minStock")
+    @Query("SELECT COUNT(p) FROM Product p WHERE p.status = 'ACTIVE' AND p.minStock IS NOT NULL AND p.stockQuantity <= p.minStock")
     long countLowStockProducts();
 
     @Query("SELECT SUM(p.stockQuantity) FROM Product p")

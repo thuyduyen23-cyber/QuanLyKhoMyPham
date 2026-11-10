@@ -140,7 +140,7 @@ export const warehouseService = {
       const totalProducts = localProducts.length;
       const totalStockQuantity = localProducts.reduce((sum, p) => sum + (p.stockQuantity || 0), 0);
       const totalInventoryValue = localProducts.reduce((sum, p) => sum + (p.stockQuantity || 0) * (p.importPrice || 0), 0);
-      const lowStockCount = localProducts.filter(p => p.stockQuantity <= (p.minStock || 10)).length;
+      const lowStockCount = localProducts.filter(p => p.status === 'ACTIVE' && p.stockQuantity <= (p.minStock || 10)).length;
       
       const expiringSoonCount = localBatches.filter(b => b.expiryStatus === 'EXPIRING_SOON').length;
       const expiredCount = localBatches.filter(b => b.expiryStatus === 'EXPIRED').length;
@@ -197,7 +197,7 @@ export const warehouseService = {
         list = list.filter(p => p.status === params.status);
       }
       if (params.filterStock === 'low') {
-        list = list.filter(p => p.stockQuantity <= (p.minStock || 10));
+        list = list.filter(p => p.status === 'ACTIVE' && p.stockQuantity <= (p.minStock || 10));
       }
       return { products: list, total: list.length, isLive: false };
     }
@@ -223,8 +223,8 @@ export const warehouseService = {
         minStock: Number(productData.minStock) || 10,
         maxStock: Number(productData.maxStock) || 300,
         status: productData.status || 'ACTIVE',
-        stockQuantity: Number(productData.stockQuantity) || 0,
-        isLowStock: (Number(productData.stockQuantity) || 0) <= (Number(productData.minStock) || 10),
+        stockQuantity: 0, // Cố định bằng 0 khi tạo mới, số lượng chỉ tăng khi lập Phiếu Nhập Kho
+        isLowStock: (productData.status || 'ACTIVE') === 'ACTIVE',
       };
       localProducts.unshift(newProduct);
       setLocalData(MOCK_PRODUCTS_KEY, localProducts);
@@ -242,11 +242,12 @@ export const warehouseService = {
       const index = localProducts.findIndex(p => p.productId === Number(id));
       if (index !== -1) {
         const cat = localCategories.find(c => c.categoryId === Number(productData.categoryId));
+        const updatedStatus = productData.status || localProducts[index].status;
         localProducts[index] = {
           ...localProducts[index],
           ...productData,
           categoryName: cat ? cat.categoryName : localProducts[index].categoryName,
-          isLowStock: (Number(productData.stockQuantity) || 0) <= (Number(productData.minStock) || 10),
+          isLowStock: updatedStatus === 'ACTIVE' && (Number(productData.stockQuantity) || 0) <= (Number(productData.minStock) || 10),
         };
         setLocalData(MOCK_PRODUCTS_KEY, localProducts);
         return localProducts[index];
@@ -412,17 +413,34 @@ export const warehouseService = {
         if (d.batchCode) {
           const exp = d.expiryDate ? new Date(d.expiryDate) : new Date();
           const diffDays = Math.ceil((exp - new Date()) / (1000 * 60 * 60 * 24));
-          localBatches.push({
-            batchId: Date.now() + index,
-            productId: d.productId,
-            productName: prod ? prod.productName : "Sản phẩm",
-            sku: prod ? prod.sku : "SKU",
-            batchCode: d.batchCode.toUpperCase(),
-            manufactureDate: d.manufactureDate || null,
-            expiryDate: d.expiryDate,
-            daysUntilExpiry: diffDays,
-            expiryStatus: diffDays < 0 ? 'EXPIRED' : (diffDays <= 60 ? 'EXPIRING_SOON' : 'VALID')
-          });
+          const existingBatch = localBatches.find(b => b.productId === Number(d.productId) && b.batchCode === d.batchCode.toUpperCase());
+          if (existingBatch) {
+            existingBatch.quantity = (existingBatch.quantity || 0) + Number(d.quantity);
+            if (!existingBatch.manufactureDate && d.manufactureDate) existingBatch.manufactureDate = d.manufactureDate;
+            if (!existingBatch.expiryDate && d.expiryDate) existingBatch.expiryDate = d.expiryDate;
+          } else {
+            localBatches.push({
+              batchId: Date.now() + index,
+              productId: d.productId,
+              productName: prod ? prod.productName : "Sản phẩm",
+              sku: prod ? prod.sku : "SKU",
+              batchCode: d.batchCode.toUpperCase(),
+              manufactureDate: d.manufactureDate || null,
+              expiryDate: d.expiryDate,
+              quantity: Number(d.quantity),
+              daysUntilExpiry: diffDays,
+              expiryStatus: diffDays < 0 ? 'EXPIRED' : (diffDays <= 60 ? 'EXPIRING_SOON' : 'VALID')
+            });
+          }
+        }
+
+        if (prod) {
+          if (!prod.manufactureDate && d.manufactureDate) prod.manufactureDate = d.manufactureDate;
+          if (d.expiryDate) {
+            if (!prod.expiryDate || new Date(d.expiryDate) < new Date(prod.expiryDate)) {
+              prod.expiryDate = d.expiryDate;
+            }
+          }
         }
 
         return {
@@ -432,6 +450,7 @@ export const warehouseService = {
           sku: prod ? prod.sku : "SKU",
           unit: prod ? prod.unit : "Hộp",
           batchCode: d.batchCode || "LOT-DEFAULT",
+          manufactureDate: d.manufactureDate || null,
           expiryDate: d.expiryDate,
           quantity: Number(d.quantity),
           unitPrice: Number(d.unitPrice),
@@ -483,35 +502,95 @@ export const warehouseService = {
       isBackendLive = false;
       let totalAmount = 0;
       let totalQuantity = 0;
+      const formattedDetails = [];
 
-      const formattedDetails = ticketData.details.map((d, index) => {
+      for (let i = 0; i < ticketData.details.length; i++) {
+        const d = ticketData.details[i];
         const prod = localProducts.find(p => p.productId === Number(d.productId));
-        if (prod && prod.stockQuantity < Number(d.quantity)) {
-          throw new Error(`Sản phẩm '${prod.productName}' không đủ tồn kho (Còn: ${prod.stockQuantity}, yêu cầu: ${d.quantity})`);
+        const reqQty = Number(d.quantity) || 0;
+        if (prod && prod.stockQuantity < reqQty) {
+          throw new Error(`Sản phẩm '${prod.productName}' không đủ tồn kho (Còn: ${prod.stockQuantity}, yêu cầu: ${reqQty})`);
         }
+
+        // Triển khai nguyên tắc FEFO (First Expired, First Out):
+        // Sắp xếp các lô có tồn kho của sản phẩm tăng dần theo HSD (lô gần hết hạn nhất lên trước)
+        const prodBatches = localBatches
+          .filter(b => b.productId === Number(d.productId) && (b.quantity || 0) > 0)
+          .sort((a, b) => new Date(a.expiryDate || '2099-12-31') - new Date(b.expiryDate || '2099-12-31'));
+
+        let needed = reqQty;
+        if (prodBatches.length > 0) {
+          for (const b of prodBatches) {
+            if (needed <= 0) break;
+            const take = Math.min(b.quantity, needed);
+            b.quantity -= take;
+            const sub = take * Number(d.unitPrice);
+            totalAmount += sub;
+            totalQuantity += take;
+
+            formattedDetails.push({
+              id: Date.now() + Math.floor(Math.random() * 10000) + formattedDetails.length,
+              productId: d.productId,
+              productName: prod ? prod.productName : "Sản phẩm",
+              sku: prod ? prod.sku : "SKU",
+              unit: prod ? prod.unit : "Hộp",
+              batchId: b.batchId,
+              batchCode: b.batchCode,
+              manufactureDate: b.manufactureDate || prod?.manufactureDate || 'N/A',
+              expiryDate: b.expiryDate || prod?.expiryDate || 'N/A',
+              quantity: take,
+              unitPrice: Number(d.unitPrice),
+              subtotal: sub,
+            });
+
+            needed -= take;
+          }
+
+          if (needed > 0) {
+            const sub = needed * Number(d.unitPrice);
+            totalAmount += sub;
+            totalQuantity += needed;
+            formattedDetails.push({
+              id: Date.now() + Math.floor(Math.random() * 10000) + formattedDetails.length,
+              productId: d.productId,
+              productName: prod ? prod.productName : "Sản phẩm",
+              sku: prod ? prod.sku : "SKU",
+              unit: prod ? prod.unit : "Hộp",
+              batchId: null,
+              batchCode: "LOT-CHUNG",
+              manufactureDate: prod?.manufactureDate || 'N/A',
+              expiryDate: prod?.expiryDate || 'N/A',
+              quantity: needed,
+              unitPrice: Number(d.unitPrice),
+              subtotal: sub,
+            });
+          }
+        } else {
+          // Chưa có lô phân định, dùng lô được chọn hoặc mặc định của sản phẩm
+          const fallbackBatch = localBatches.find(b => b.batchId === Number(d.batchId));
+          const sub = reqQty * Number(d.unitPrice);
+          totalAmount += sub;
+          totalQuantity += reqQty;
+          formattedDetails.push({
+            id: Date.now() + Math.floor(Math.random() * 10000) + formattedDetails.length,
+            productId: d.productId,
+            productName: prod ? prod.productName : "Sản phẩm",
+            sku: prod ? prod.sku : "SKU",
+            unit: prod ? prod.unit : "Hộp",
+            batchId: fallbackBatch?.batchId || null,
+            batchCode: fallbackBatch?.batchCode || "LOT-CHUNG",
+            manufactureDate: fallbackBatch?.manufactureDate || prod?.manufactureDate || 'N/A',
+            expiryDate: fallbackBatch?.expiryDate || prod?.expiryDate || 'N/A',
+            quantity: reqQty,
+            unitPrice: Number(d.unitPrice),
+            subtotal: sub,
+          });
+        }
+
         if (prod) {
-          prod.stockQuantity -= Number(d.quantity);
+          prod.stockQuantity -= reqQty;
         }
-
-        const sub = Number(d.quantity) * Number(d.unitPrice);
-        totalAmount += sub;
-        totalQuantity += Number(d.quantity);
-
-        const b = localBatches.find(batch => batch.batchId === Number(d.batchId));
-
-        return {
-          id: Date.now() + index,
-          productId: d.productId,
-          productName: prod ? prod.productName : "Sản phẩm",
-          sku: prod ? prod.sku : "SKU",
-          unit: prod ? prod.unit : "Hộp",
-          batchId: d.batchId || null,
-          batchCode: b ? b.batchCode : "LOT-CHUNG",
-          quantity: Number(d.quantity),
-          unitPrice: Number(d.unitPrice),
-          subtotal: sub,
-        };
-      });
+      }
 
       const branch = localBranches.find(b => b.branchId === Number(ticketData.branchId));
 
@@ -533,6 +612,7 @@ export const warehouseService = {
       localExports.unshift(newTicket);
       setLocalData(MOCK_EXPORTS_KEY, localExports);
       setLocalData(MOCK_PRODUCTS_KEY, localProducts);
+      setLocalData(MOCK_BATCHES_KEY, localBatches);
       return newTicket;
     }
   },

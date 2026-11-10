@@ -10,10 +10,12 @@
 1. [Yêu cầu môi trường (Prerequisites)](#1-yêu-cầu-môi-trường-prerequisites)
 2. [Mô hình triển khai hệ thống (Deployment Architecture)](#2-mô-hình-triển-khai-hệ-thống-deployment-architecture)
 3. [Cấu trúc phần mềm & Cây thư mục (Software Architecture)](#3-cấu-trúc-phần-mềm--cây-thư-mục-software-architecture)
-4. [Các bước cài đặt chi tiết (Installation Steps - Cầm tay chỉ việc)](#4-các-bước-cài-đặt-chi-tiết-installation-steps)
-5. [Tài khoản đăng nhập thử nghiệm (Test Accounts)](#5-tài-khoản-đăng-nhập-thử-nghiệm-test-accounts)
-6. [Tài liệu hướng dẫn sử dụng nhanh (Quick User Guide)](#6-tài-liệu-hướng-dẫn-sử-dụng-nhanh-quick-user-guide)
-7. [Đánh giá ưu nhược điểm & Hướng phát triển (Evaluation & Future Enhancements)](#7-đánh-giá-ưu-nhược-điểm--hướng-phát-triển)
+4. [Thiết kế CSDL & Sơ đồ ERD Thực thể Quan hệ (Database Design & ERD)](#4-thiết-kế-csdl--sơ-đồ-erd-thực-thể-quan-hệ-database-design--erd)
+5. [Cơ chế FEFO & Tự động Tách dòng Lô hàng khi Xuất kho](#5-cơ-chế-fefo--tự-động-tách-dòng-lô-hàng-khi-xuất-kho)
+6. [Các bước cài đặt chi tiết (Installation Steps)](#6-các-bước-cài-đặt-chi-tiết-installation-steps)
+7. [Tài khoản đăng nhập thử nghiệm (Test Accounts)](#7-tài-khoản-đăng-nhập-thử-nghiệm-test-accounts)
+8. [Tài liệu hướng dẫn sử dụng nhanh (Quick User Guide)](#8-tài-liệu-hướng-dẫn-sử-dụng-nhanh-quick-user-guide)
+9. [Đánh giá ưu nhược điểm & Hướng phát triển (Evaluation & Future Enhancements)](#9-đánh-giá-ưu-nhược-điểm--hướng-phát-triển)
 
 ---
 
@@ -197,7 +199,62 @@ WarehouseManagement/
 
 ---
 
-## 4. Các bước cài đặt chi tiết (Installation Steps)
+## 4. Thiết kế CSDL & Sơ đồ ERD Thực thể Quan hệ (Database Design & ERD)
+
+Dự án áp dụng mô hình cơ sở dữ liệu quan hệ chuẩn hóa cao (3NF) để đáp ứng trọn vẹn quy trình quản lý kho mỹ phẩm chuyên nghiệp:
+
+### 📊 4.1. Sơ đồ Thực thể Quan hệ (ERD Diagram)
+
+```mermaid
+erDiagram
+    NHA_CUNG_CAP ||--o{ PHIEU_NHAP_KHO : "thuộc (0,n) - (1,1)"
+    NHAN_VIEN ||--o{ PHIEU_NHAP_KHO : "lập (0,n) - (1,1)"
+    NHAN_VIEN ||--o{ PHIEU_XUAT_KHO : "lập (0,n) - (1,1)"
+    PHIEU_NHAP_KHO ||--|{ CHI_TIET_PHIEU_NHAP : "thuộc (1,1) - (1,n)"
+    CHI_TIET_PHIEU_NHAP }o--|| SAN_PHAM : "tham chiếu (1,1) - (0,n)"
+    CUA_HANG_CHI_NHANH ||--o{ PHIEU_XUAT_KHO : "thuộc (0,n) - (1,1)"
+    PHIEU_XUAT_KHO ||--|{ CHI_TIET_PHIEU_XUAT : "thuộc (1,1) - (1,n)"
+    CHI_TIET_PHIEU_XUAT }o--|| SAN_PHAM : "tham chiếu (1,1) - (0,n)"
+```
+
+### 📋 4.2. Danh mục các thực thể và thuộc tính chi tiết (Khớp giao diện Frontend & Backend)
+
+| STT | Thực thể (Entity / Bảng) | Tên thuộc tính | Kiểu dữ liệu | Ràng buộc / Ý nghĩa |
+| :--- | :--- | :--- | :--- | :--- |
+| **1** | **Sản phẩm**<br/>(`products`) | `product_id`<br/>`sku`<br/>`product_name`<br/>`category_id`<br/>`unit`<br/>`import_price`<br/>`selling_price`<br/>`stock_quantity`<br/>`manufacture_date`<br/>`expiry_date`<br/>`min_stock`<br/>`max_stock`<br/>`status` | `BIGINT` (PK)<br/>`VARCHAR(50)`<br/>`VARCHAR(255)`<br/>`BIGINT` (FK)<br/>`VARCHAR(30)`<br/>`DECIMAL(15,2)`<br/>`DECIMAL(15,2)`<br/>`INT`<br/>`DATE`<br/>`DATE`<br/>`INT`<br/>`INT`<br/>`VARCHAR(30)` | Khóa chính tự tăng<br/>Mã SKU duy nhất (Unique)<br/>Tên mỹ phẩm chính hãng (Not null)<br/>Tham chiếu danh mục mỹ phẩm<br/>Đơn vị tính: Chai, Hộp, Thỏi, Tuýp...<br/>Giá vốn nhập hàng<br/>Giá bán lẻ niêm yết<br/>**Tồn kho hiện hành (Khởi tạo = 0, tăng qua Nhập, giảm qua Xuất)**<br/>**Ngày sản xuất (NSX)**<br/>**Hạn sử dụng (HSD)**<br/>Định mức tồn tối thiểu (Cảnh báo nhập)<br/>Định mức tồn tối đa (Tránh tồn đọng vốn)<br/>Trạng thái (`ACTIVE` / `INACTIVE`) |
+| **2** | **Nhà cung cấp**<br/>(`suppliers`) | `supplier_id`<br/>`name`<br/>`contact_person`<br/>`phone`<br/>`email`<br/>`address`<br/>`status` | `BIGINT` (PK)<br/>`VARCHAR(255)`<br/>`VARCHAR(100)`<br/>`VARCHAR(20)`<br/>`VARCHAR(100)`<br/>`VARCHAR(255)`<br/>`VARCHAR(30)` | Khóa chính nhà cung cấp<br/>Tên công ty / NPP mỹ phẩm<br/>Người đại diện liên hệ<br/>**SĐT hợp lệ chuẩn Việt Nam (10 số, đầu 03/05/07/08/09)**<br/>**Email hợp lệ (bắt buộc có ký tự `@`)**<br/>Địa chỉ trụ sở công ty<br/>Trạng thái hợp tác (`ACTIVE` / `INACTIVE`) |
+| **3** | **Cửa hàng chi nhánh**<br/>(`branches`) | `branch_id`<br/>`branch_name`<br/>`address`<br/>`phone`<br/>`status` | `BIGINT` (PK)<br/>`VARCHAR(100)`<br/>`VARCHAR(255)`<br/>`VARCHAR(20)`<br/>`VARCHAR(30)` | Khóa chính điểm kho chi nhánh<br/>Tên chi nhánh kho (Kho Hà Nội, Kho TP.HCM, Kho Đà Nẵng)<br/>Địa chỉ kho thực tế<br/>Hotline điểm kho<br/>Trạng thái hoạt động |
+| **4** | **Nhân viên**<br/>(`users`) | `user_id`<br/>`username`<br/>`password`<br/>`full_name`<br/>`email`<br/>`phone`<br/>`role`<br/>`branch_id` | `BIGINT` (PK)<br/>`VARCHAR(50)`<br/>`VARCHAR(255)`<br/>`VARCHAR(100)`<br/>`VARCHAR(100)`<br/>`VARCHAR(20)`<br/>`VARCHAR(20)`<br/>`BIGINT` (FK) | Khóa chính nhân sự<br/>Tên đăng nhập duy nhất<br/>Mật khẩu mã hóa BCrypt<br/>Họ và tên nhân viên<br/>Email nhân viên (có `@`)<br/>Số điện thoại liên hệ<br/>Vai trò (`ADMIN`, `MANAGER`, `STAFF`)<br/>Chi nhánh kho trực thuộc |
+| **5** | **Phiếu nhập kho**<br/>(`import_tickets`) | `receipt_id`<br/>`receipt_date`<br/>`supplier_id`<br/>`employee_id`<br/>`branch_id`<br/>`total_amount`<br/>`status`<br/>`notes` | `BIGINT` (PK)<br/>`DATETIME`<br/>`BIGINT` (FK)<br/>`BIGINT` (FK)<br/>`BIGINT` (FK)<br/>`DECIMAL(15,2)`<br/>`VARCHAR(30)`<br/>`TEXT` | Số chứng từ phiếu nhập<br/>Ngày giờ lập phiếu nhập<br/>Nhà cung cấp giao hàng<br/>Nhân viên thực hiện kiểm nhập<br/>Kho tiếp nhận hàng<br/>Tổng tiền thanh toán hóa đơn nhập<br/>Trạng thái phiếu (`COMPLETED`, `PENDING`)<br/>Ghi chú đợt nhập |
+| **6** | **Chi tiết phiếu nhập**<br/>(`import_ticket_details`) | `id`<br/>`receipt_id`<br/>`product_id`<br/>`batch_id`<br/>`quantity`<br/>`unit_price` | `BIGINT` (PK)<br/>`BIGINT` (FK)<br/>`BIGINT` (FK)<br/>`BIGINT` (FK)<br/>`INT`<br/>`DECIMAL(15,2)` | Khóa chính dòng chi tiết nhập<br/>Thuộc phiếu nhập nào<br/>Tham chiếu sản phẩm mỹ phẩm<br/>Lô hàng tạo mới / cập nhật<br/>Số lượng nhập kho (Tăng tồn kho)<br/>Đơn giá vốn đợt nhập |
+| **7** | **Phiếu xuất kho**<br/>(`export_tickets`) | `receipt_id`<br/>`receipt_date`<br/>`branch_id`<br/>`employee_id`<br/>`export_type`<br/>`total_amount`<br/>`status`<br/>`notes` | `BIGINT` (PK)<br/>`DATETIME`<br/>`BIGINT` (FK)<br/>`BIGINT` (FK)<br/>`VARCHAR(30)`<br/>`DECIMAL(15,2)`<br/>`VARCHAR(30)`<br/>`TEXT` | Số chứng từ phiếu xuất<br/>Ngày giờ lập phiếu xuất<br/>Kho xuất hàng (Cửa hàng chi nhánh)<br/>Nhân viên lập phiếu xuất<br/>Loại xuất: `SALE` (Bán sỉ/lẻ), `TRANSFER` (Chuyển kho), `DISPOSAL` (Xuất hủy)<br/>Tổng tiền giá trị xuất hàng<br/>Trạng thái phiếu (`COMPLETED`)<br/>Ghi chú giao nhận hàng |
+| **8** | **Chi tiết phiếu xuất**<br/>(`export_ticket_details`) | `id`<br/>`receipt_id`<br/>`product_id`<br/>`batch_id`<br/>`quantity`<br/>`unit_price`<br/>`manufacture_date`<br/>`expiry_date` | `BIGINT` (PK)<br/>`BIGINT` (FK)<br/>`BIGINT` (FK)<br/>`BIGINT` (FK)<br/>`INT`<br/>`DECIMAL(15,2)`<br/>`DATE`<br/>`DATE` | Khóa chính dòng chi tiết xuất<br/>Thuộc phiếu xuất nào<br/>Tham chiếu sản phẩm mỹ phẩm<br/>Lô hàng xuất theo FEFO<br/>Số lượng xuất của lô này (Trừ tồn lô & trừ tồn sản phẩm)<br/>Đơn giá bán<br/>**Ngày sản xuất của lô xuất**<br/>**Hạn sử dụng của lô xuất (Hiển thị chi tiết & in trên chứng từ)** |
+
+---
+
+## 5. Cơ chế FEFO & Tự động Tách dòng Lô hàng khi Xuất kho
+
+Trong ngành mỹ phẩm, việc kiểm soát hạn dùng là yêu cầu sống còn. Khi một sản phẩm được nhập về qua nhiều đợt với ngày sản xuất và hạn sử dụng khác nhau:
+
+### 💡 Bài toán thực tế:
+* Sản phẩm **Serum La Roche-Posay B5 (SKU-LAROCHE-B5)** hiện có tổng tồn kho là **85 chai**, gồm 2 lô:
+  * **Lô cũ (LOT-B5-2024A):** HSD: `10/07/2025` (sắp hết hạn hơn), số lượng tồn trong lô = **20 chai**.
+  * **Lô mới (LOT-B5-2025B):** HSD: `15/06/2028` (hạn xa hơn), số lượng tồn trong lô = **65 chai**.
+
+### ⚙️ Xử lý của hệ thống:
+1. Khi nhân viên tạo phiếu xuất với số lượng yêu cầu là **30 chai**:
+   * Hệ thống tự động kích hoạt thuật toán **FEFO (First Expired, First Out)**, sắp xếp các lô theo `expiry_date ASC` (hạn gần nhất ưu tiên xuất trước).
+   * Lô cũ chỉ còn **20 chai**, không đủ số lượng yêu cầu (30 chai).
+   * Hệ thống **tự động tách thành 2 dòng chi tiết riêng biệt**:
+     * **Dòng 1:** Xuất toàn bộ **20 chai** từ lô cũ `LOT-B5-2024A` (HSD: `10/07/2025`, NSX: `10/01/2024`). Tồn kho lô cũ giảm về **0**.
+     * **Dòng 2:** Xuất thêm **10 chai** còn thiếu từ lô mới `LOT-B5-2025B` (HSD: `15/06/2028`, NSX: `15/06/2025`). Tồn kho lô mới giảm từ 65 xuống **55**.
+   * Tổng tồn kho của sản phẩm giảm từ 85 xuống **55**.
+2. **Lưu trữ CSDL:** Cả 2 dòng chi tiết đều được lưu độc lập vào bảng `export_ticket_details`, ghi rõ `batch_id`, `quantity`, `manufacture_date`, `expiry_date`.
+3. **In Phiếu Xuất Kho:** Giao diện chi tiết phiếu và bản in hóa đơn (`PrintInvoiceModal`) hiển thị rành mạch 2 dòng với đầy đủ Mã Lô, NSX, HSD giúp khách hàng và thủ kho đối chiếu chính xác.
+
+---
+
+## 6. Các bước cài đặt chi tiết (Installation Steps)
 
 Dưới đây là tài liệu hướng dẫn chi tiết từng bước để cài đặt và chạy hoàn chỉnh dự án trên máy tính:
 
@@ -286,7 +343,7 @@ Dưới đây là tài liệu hướng dẫn chi tiết từng bước để cà
 
 ---
 
-## 5. Tài khoản đăng nhập thử nghiệm (Test Accounts)
+## 7. Tài khoản đăng nhập thử nghiệm (Test Accounts)
 
 Hệ thống đã thiết lập sẵn bộ dữ liệu khởi tạo (**Data Initializer**) cho các tài khoản thành viên nhóm với đầy đủ 3 vai trò phân quyền:
 
@@ -299,7 +356,7 @@ Hệ thống đã thiết lập sẵn bộ dữ liệu khởi tạo (**Data Init
 
 ---
 
-## 6. Tài liệu hướng dẫn sử dụng nhanh (Quick User Guide)
+## 8. Tài liệu hướng dẫn sử dụng nhanh (Quick User Guide)
 
 ### 1. Đăng nhập & Chuyển đổi chi nhánh
 * Nhấn nút **Đăng nhập** ở góc phải màn hình, điền username và password (ví dụ `admin` / `admin123`).
@@ -328,7 +385,7 @@ Hệ thống đã thiết lập sẵn bộ dữ liệu khởi tạo (**Data Init
 
 ---
 
-## 7. Đánh giá ưu nhược điểm & Hướng phát triển
+## 9. Đánh giá ưu nhược điểm & Hướng phát triển
 
 ### 🌟 Ưu điểm nổi bật (Strengths)
 1. **Chuyên biệt hóa cho ngành hàng Mỹ phẩm:** Áp dụng xuất sắc thuật toán quản lý lô và hạn sử dụng theo nguyên tắc **FEFO (First Expired, First Out)**, giải quyết triệt để bài toán tồn kho hết hạn – vấn đề rủi ro lớn nhất trong bán lẻ mỹ phẩm.

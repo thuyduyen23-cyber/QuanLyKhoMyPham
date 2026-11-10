@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Search, X } from 'lucide-react';
 
 export default function CustomSelect({
@@ -17,9 +18,19 @@ export default function CustomSelect({
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const containerRef = useRef(null);
+  const buttonRef = useRef(null);
+  const dropdownRef = useRef(null);
   const searchInputRef = useRef(null);
 
-  // Normalize options to { value, label, sublabel, group }
+  const [dropdownStyle, setDropdownStyle] = useState({
+    top: 0,
+    left: 0,
+    width: 0,
+    maxHeight: 280,
+    placement: 'bottom',
+  });
+
+  // Chuẩn hóa danh sách options thành { value, label, sublabel, group, badge }
   const normalizedOptions = options.map((opt) => {
     if (typeof opt === 'object' && opt !== null) {
       return {
@@ -41,10 +52,10 @@ export default function CustomSelect({
 
   const isSearchEnabled = searchable !== undefined ? searchable : normalizedOptions.length > 7;
 
-  // Selected item
+  // Option đang được chọn
   const selectedOption = normalizedOptions.find((opt) => String(opt.value) === String(value));
 
-  // Filter options by search term
+  // Lọc theo từ khóa tìm kiếm
   const filteredOptions = normalizedOptions.filter((opt) => {
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase().trim();
@@ -55,7 +66,7 @@ export default function CustomSelect({
     );
   });
 
-  // Group filtered options if any option has a group
+  // Gom nhóm options nếu có
   const hasGroups = normalizedOptions.some((opt) => opt.group);
   const groupedOptions = hasGroups
     ? filteredOptions.reduce((acc, opt) => {
@@ -66,23 +77,113 @@ export default function CustomSelect({
       }, {})
     : null;
 
-  // Close on outside click
+  // Tính toán vị trí hiển thị dropdown (chuẩn xác, mở ngay dưới nút bấm, thanh tìm kiếm luôn cố định trên cùng)
+  const updatePosition = () => {
+    if (!buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+    const viewportWidth = window.innerWidth;
+
+    // Nếu trigger button bị cuộn khuất hoàn toàn khỏi màn hình, tự động đóng
+    if (rect.bottom < 0 || rect.top > viewportHeight) {
+      setIsOpen(false);
+      return;
+    }
+
+    const spaceBelow = viewportHeight - rect.bottom;
+    const spaceAbove = rect.top;
+
+    // MẶC ĐỊNH MỞ XUỐNG DƯỚI (downward).
+    // Chỉ lật lên trên nếu khoảng trống phía dưới quá hẹp (< 140px) VÀ phía trên rộng hơn 220px
+    const openUpward = spaceBelow < 140 && spaceAbove > 220;
+
+    // Chiều rộng dropdown tối thiểu bằng nút bấm và tối thiểu 280px để hiển thị rõ tên mỹ phẩm + SKU
+    const targetWidth = Math.min(Math.max(rect.width, 280), viewportWidth - 24);
+
+    // Căn lề trái, đảm bảo không tràn ra ngoài màn hình bên phải hoặc bên trái
+    let left = rect.left;
+    if (left + targetWidth > viewportWidth - 12) {
+      left = Math.max(12, viewportWidth - targetWidth - 12);
+    }
+    if (left < 12) left = 12;
+
+    let top = 0;
+    let maxHeight = 280;
+
+    if (openUpward) {
+      // Khi mở lên trên: Giới hạn maxHeight sao cho đỉnh menu KHÔNG BAO GIỜ bị đẩy ra ngoài cạnh trên màn hình
+      maxHeight = Math.min(280, Math.max(140, spaceAbove - 24));
+      top = Math.max(16, rect.top - maxHeight - 6);
+    } else {
+      // Khi mở xuống dưới: Bắt đầu ngay bên dưới nút bấm (rect.bottom + 6)
+      top = rect.bottom + 6;
+      maxHeight = Math.min(300, Math.max(140, spaceBelow - 20));
+    }
+
+    setDropdownStyle({
+      top,
+      left,
+      width: targetWidth,
+      maxHeight,
+      placement: openUpward ? 'top' : 'bottom',
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+  }, [isOpen]);
+
+  // Cập nhật vị trí khi người dùng cuộn (scroll) hoặc đổi kích thước cửa sổ (resize)
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleScrollOrResize = () => {
+      updatePosition();
+    };
+
+    window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('scroll', handleScrollOrResize, true); // capture phase bắt sự kiện cuộn từ modal / container cha
+
+    return () => {
+      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+    };
+  }, [isOpen]);
+
+  // Đóng khi click ra ngoài hoặc bấm Escape
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      const clickedTrigger = containerRef.current && containerRef.current.contains(e.target);
+      const clickedDropdown = dropdownRef.current && dropdownRef.current.contains(e.target);
+      if (!clickedTrigger && !clickedDropdown) {
         setIsOpen(false);
       }
     };
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) {
+        setIsOpen(false);
+      }
+    };
+
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('touchstart', handleClickOutside);
+      window.addEventListener('keydown', handleKeyDown);
     }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen]);
 
-  // Focus search input when opened
+  // Tự động focus vào ô tìm kiếm khi mở
   useEffect(() => {
     if (isOpen && isSearchEnabled && searchInputRef.current) {
-      setTimeout(() => searchInputRef.current?.focus(), 50);
+      const timer = setTimeout(() => searchInputRef.current?.focus(), 60);
+      return () => clearTimeout(timer);
     }
     if (!isOpen) {
       setSearchTerm('');
@@ -95,10 +196,127 @@ export default function CustomSelect({
     setIsOpen(false);
   };
 
+  // Dropdown render qua Portal trực tiếp vào document.body:
+  // - Cấu trúc flex-col với overflow-hidden: Thanh tìm kiếm luôn cố định trên cùng, không bao giờ bị cuộn mất
+  // - Phần danh sách bên dưới có flex-1 overflow-y-auto: cuộn mượt mà độc lập
+  const dropdownPortal = isOpen && typeof document !== 'undefined' ? (
+    createPortal(
+      <div
+        ref={dropdownRef}
+        style={{
+          position: 'fixed',
+          top: `${dropdownStyle.top}px`,
+          left: `${dropdownStyle.left}px`,
+          width: `${dropdownStyle.width}px`,
+          maxHeight: `${dropdownStyle.maxHeight}px`,
+          zIndex: 99999,
+        }}
+        className={`bg-white ${rounded} shadow-2xl shadow-slate-900/30 border border-[#BDEFD4] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-100 select-none`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Thanh tìm kiếm - Luôn cố định 100% ở trên cùng (shrink-0, bg-white), không bao giờ bị cuộn mất */}
+        {isSearchEnabled && (
+          <div className="p-2.5 border-b border-[#E2F5EA] bg-white shrink-0 relative">
+            <Search className="w-3.5 h-3.5 text-[#248277] absolute left-5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              placeholder="Tìm kiếm tùy chọn..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-8 pr-8 py-2 bg-[#F0FAF5] border border-[#BDEFD4] rounded-xl text-xs font-medium text-[#036666] placeholder:text-[#248277]/50 focus:outline-none focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Danh sách các tùy chọn - Cuộn độc lập mượt mà bằng thanh cuộn riêng */}
+        <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5 min-h-0">
+          {filteredOptions.length === 0 ? (
+            <div className="p-4 text-center text-xs text-slate-400 font-medium italic">
+              Không tìm thấy kết quả phù hợp
+            </div>
+          ) : hasGroups && groupedOptions ? (
+            Object.entries(groupedOptions).map(([groupName, groupItems]) => (
+              <div key={groupName} className="pt-1">
+                <div className="px-2.5 py-1 text-[10px] font-bold text-[#036666]/70 uppercase tracking-wider bg-[#F4FCF7] rounded-lg mb-1">
+                  {groupName}
+                </div>
+                <div className="space-y-0.5">
+                  {groupItems.map((opt) => {
+                    const isSelected = String(opt.value) === String(value);
+                    return (
+                      <button
+                        key={String(opt.value)}
+                        type="button"
+                        onClick={() => handleSelect(opt.value)}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#E8F8F0] text-[#036666] font-bold border border-[#A3E8C3] shadow-xs'
+                            : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666]'
+                        }`}
+                      >
+                        <div className="flex-1 min-w-0 pr-2 truncate">
+                          <div className="truncate">{opt.label}</div>
+                          {opt.sublabel && (
+                            <div className="text-[10px] text-slate-400 font-normal truncate mt-0.5">
+                              {opt.sublabel}
+                            </div>
+                          )}
+                        </div>
+                        {isSelected && <Check className="w-4 h-4 text-[#248277] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          ) : (
+            filteredOptions.map((opt) => {
+              const isSelected = String(opt.value) === String(value);
+              return (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  onClick={() => handleSelect(opt.value)}
+                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#E8F8F0] text-[#036666] font-bold border border-[#A3E8C3] shadow-xs'
+                      : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666]'
+                  }`}
+                >
+                  <div className="flex-1 min-w-0 pr-2 truncate">
+                    <div className="truncate">{opt.label}</div>
+                    {opt.sublabel && (
+                      <div className="text-[10px] text-slate-400 font-normal truncate mt-0.5">
+                        {opt.sublabel}
+                      </div>
+                    )}
+                  </div>
+                  {isSelected && <Check className="w-4 h-4 text-[#248277] shrink-0" />}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </div>,
+      document.body
+    )
+  ) : null;
+
   return (
     <div className={`relative ${className}`} ref={containerRef}>
       {/* Trigger Button */}
       <button
+        ref={buttonRef}
         type="button"
         title={title}
         disabled={disabled}
@@ -147,104 +365,8 @@ export default function CustomSelect({
         />
       )}
 
-      {/* Dropdown Menu Popover */}
-      {isOpen && (
-        <div className={`absolute left-0 right-0 top-full mt-1.5 bg-white ${rounded} shadow-xl shadow-[#248277]/15 border border-[#BDEFD4] p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150`}>
-          {/* Optional Search Bar */}
-          {isSearchEnabled && (
-            <div className="p-1 mb-1 border-b border-[#E2F5EA] relative">
-              <Search className="w-3.5 h-3.5 text-[#248277] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                placeholder="Tìm kiếm tùy chọn..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-8 pr-7 py-1.5 bg-[#F0FAF5] border border-[#BDEFD4] rounded-xl text-xs text-[#036666] placeholder:text-[#248277]/50 focus:outline-none focus:ring-1 focus:ring-[#248277]"
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => setSearchTerm('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Options List */}
-          <div className="max-h-60 overflow-y-auto space-y-0.5 pr-0.5">
-            {filteredOptions.length === 0 ? (
-              <div className="p-3 text-center text-xs text-slate-400 font-medium italic">
-                Không tìm thấy kết quả phù hợp
-              </div>
-            ) : hasGroups && groupedOptions ? (
-              Object.entries(groupedOptions).map(([groupName, groupItems]) => (
-                <div key={groupName} className="pt-1">
-                  <div className="px-2.5 py-1 text-[10px] font-bold text-[#036666]/70 uppercase tracking-wider bg-[#F4FCF7] rounded-lg mb-1">
-                    {groupName}
-                  </div>
-                  <div className="space-y-0.5">
-                    {groupItems.map((opt) => {
-                      const isSelected = String(opt.value) === String(value);
-                      return (
-                        <button
-                          key={String(opt.value)}
-                          type="button"
-                          onClick={() => handleSelect(opt.value)}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#E8F8F0] text-[#036666] font-bold border border-[#A3E8C3] shadow-xs'
-                              : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666]'
-                          }`}
-                        >
-                          <div className="flex-1 min-w-0 pr-2 truncate">
-                            <div className="truncate">{opt.label}</div>
-                            {opt.sublabel && (
-                              <div className="text-[10px] text-slate-400 font-normal truncate">
-                                {opt.sublabel}
-                              </div>
-                            )}
-                          </div>
-                          {isSelected && <Check className="w-4 h-4 text-[#248277] shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            ) : (
-              filteredOptions.map((opt) => {
-                const isSelected = String(opt.value) === String(value);
-                return (
-                  <button
-                    key={String(opt.value)}
-                    type="button"
-                    onClick={() => handleSelect(opt.value)}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#E8F8F0] text-[#036666] font-bold border border-[#A3E8C3] shadow-xs'
-                        : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666]'
-                    }`}
-                  >
-                    <div className="flex-1 min-w-0 pr-2 truncate">
-                      <div className="truncate">{opt.label}</div>
-                      {opt.sublabel && (
-                        <div className="text-[10px] text-slate-400 font-normal truncate">
-                          {opt.sublabel}
-                        </div>
-                      )}
-                    </div>
-                    {isSelected && <Check className="w-4 h-4 text-[#248277] shrink-0" />}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+      {/* Render Dropdown Menu Popover via Portal */}
+      {dropdownPortal}
     </div>
   );
 }

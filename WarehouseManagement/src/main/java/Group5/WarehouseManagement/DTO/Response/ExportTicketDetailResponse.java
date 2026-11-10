@@ -22,6 +22,8 @@ public class ExportTicketDetailResponse {
     private String unit;
     private Long batchId;
     private String batchCode;
+    private java.time.LocalDate manufactureDate;
+    private java.time.LocalDate expiryDate;
     private Integer quantity;
     private BigDecimal unitPrice;
     private BigDecimal subtotal;

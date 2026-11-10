@@ -1,6 +1,7 @@
 package Group5.WarehouseManagement.DTO.Request;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
@@ -52,4 +53,7 @@ public class ProductRequest {
 
     @Builder.Default
     private Integer stockQuantity = 0;
+
+    private LocalDate manufactureDate;
+    private LocalDate expiryDate;
 }

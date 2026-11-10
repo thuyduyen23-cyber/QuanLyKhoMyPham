@@ -76,21 +76,66 @@ public class ExportTicketService implements IExportTicketService {
                         + ") không đủ tồn kho để xuất. Tồn hiện tại: " + currentStock + ", yêu cầu: " + line.getQuantity());
             }
 
-            Batch batch = null;
-            if (line.getBatchId() != null) {
-                batch = batchRepository.findById(line.getBatchId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lô hàng id = " + line.getBatchId()));
+            // Triển khai nguyên tắc FEFO (First Expired, First Out):
+            // Lấy danh sách các lô hàng của sản phẩm được sắp xếp tăng dần theo Hạn sử dụng (hết hạn sớm nhất lên đầu)
+            List<Batch> availableBatches = batchRepository.findByProductOrderByExpiryDateAsc(product).stream()
+                    .filter(b -> b.getQuantity() != null && b.getQuantity() > 0)
+                    .collect(Collectors.toList());
+
+            int needed = line.getQuantity();
+
+            if (!availableBatches.isEmpty()) {
+                // Tự động phân bổ theo thứ tự lô gần hết hạn trước, tách thành nhiều dòng nếu số lượng xuất > tồn của lô sắp hết hạn
+                for (Batch b : availableBatches) {
+                    if (needed <= 0) break;
+                    int take = Math.min(b.getQuantity(), needed);
+                    b.setQuantity(b.getQuantity() - take);
+                    batchRepository.save(b);
+
+                    ExportTicketDetail detail = ExportTicketDetail.builder()
+                            .exportTicket(ticket)
+                            .product(product)
+                            .batch(b)
+                            .quantity(take)
+                            .unitPrice(line.getUnitPrice())
+                            .manufactureDate(b.getManufactureDate())
+                            .expiryDate(b.getExpiryDate())
+                            .build();
+
+                    ticket.getDetails().add(detail);
+                    needed -= take;
+                }
+
+                // Nếu sau khi vét các lô có hạn sử dụng mà vẫn còn thiếu (do hàng tồn cũ chưa gán lô)
+                if (needed > 0) {
+                    ExportTicketDetail detail = ExportTicketDetail.builder()
+                            .exportTicket(ticket)
+                            .product(product)
+                            .batch(null)
+                            .quantity(needed)
+                            .unitPrice(line.getUnitPrice())
+                            .manufactureDate(product.getManufactureDate())
+                            .expiryDate(product.getExpiryDate())
+                            .build();
+                    ticket.getDetails().add(detail);
+                }
+            } else {
+                // Trường hợp sản phẩm chưa có bản ghi phân lô cụ thể
+                Batch fallbackBatch = null;
+                if (line.getBatchId() != null) {
+                    fallbackBatch = batchRepository.findById(line.getBatchId()).orElse(null);
+                }
+                ExportTicketDetail detail = ExportTicketDetail.builder()
+                        .exportTicket(ticket)
+                        .product(product)
+                        .batch(fallbackBatch)
+                        .quantity(line.getQuantity())
+                        .unitPrice(line.getUnitPrice())
+                        .manufactureDate(fallbackBatch != null ? fallbackBatch.getManufactureDate() : product.getManufactureDate())
+                        .expiryDate(fallbackBatch != null ? fallbackBatch.getExpiryDate() : product.getExpiryDate())
+                        .build();
+                ticket.getDetails().add(detail);
             }
-
-            ExportTicketDetail detail = ExportTicketDetail.builder()
-                    .exportTicket(ticket)
-                    .product(product)
-                    .batch(batch)
-                    .quantity(line.getQuantity())
-                    .unitPrice(line.getUnitPrice())
-                    .build();
-
-            ticket.getDetails().add(detail);
 
             // Cập nhật tồn kho sản phẩm (trừ đi số lượng xuất)
             product.setStockQuantity(currentStock - line.getQuantity());
@@ -178,6 +223,22 @@ public class ExportTicketService implements IExportTicketService {
         int qty = d.getQuantity() != null ? d.getQuantity() : 0;
         BigDecimal subtotal = price.multiply(BigDecimal.valueOf(qty));
 
+        LocalDate mfg = d.getManufactureDate();
+        if (mfg == null && d.getBatch() != null) {
+            mfg = d.getBatch().getManufactureDate();
+        }
+        if (mfg == null && d.getProduct() != null) {
+            mfg = d.getProduct().getManufactureDate();
+        }
+
+        LocalDate exp = d.getExpiryDate();
+        if (exp == null && d.getBatch() != null) {
+            exp = d.getBatch().getExpiryDate();
+        }
+        if (exp == null && d.getProduct() != null) {
+            exp = d.getProduct().getExpiryDate();
+        }
+
         return ExportTicketDetailResponse.builder()
                 .id(d.getId())
                 .productId(d.getProduct() != null ? d.getProduct().getProductId() : null)
@@ -186,6 +247,8 @@ public class ExportTicketService implements IExportTicketService {
                 .unit(d.getProduct() != null ? d.getProduct().getUnit() : null)
                 .batchId(d.getBatch() != null ? d.getBatch().getBatchId() : null)
                 .batchCode(d.getBatch() != null ? d.getBatch().getBatchCode() : null)
+                .manufactureDate(mfg)
+                .expiryDate(exp)
                 .quantity(d.getQuantity())
                 .unitPrice(d.getUnitPrice())
                 .subtotal(subtotal)
