@@ -83,6 +83,12 @@ public class ImportTicketService implements IImportTicketService {
             }
 
             Batch batch = resolveBatch(product, line);
+            if (batch != null) {
+                int currentBatchQty = batch.getQuantity() != null ? batch.getQuantity() : 0;
+                batch.setQuantity(currentBatchQty + line.getQuantity());
+                batch = batchRepository.save(batch);
+            }
+
             ImportTicketDetail detail = importTicketMapper.toDetailEntity(line, product, batch);
             ticket.addDetail(detail);
             total = total.add(detail.getSubtotal());
@@ -90,6 +96,7 @@ public class ImportTicketService implements IImportTicketService {
             // stockQuantity = stockQuantity + importQuantity
             int current = product.getStockQuantity() == null ? 0 : product.getStockQuantity();
             product.setStockQuantity(current + line.getQuantity());
+            productRepository.save(product);
         }
         ticket.setTotalAmount(total);
 

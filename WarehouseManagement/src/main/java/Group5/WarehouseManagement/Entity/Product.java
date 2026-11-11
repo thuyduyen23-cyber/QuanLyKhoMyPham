@@ -60,6 +60,4 @@ public class Product {
     @Column(name = "stock_quantity", nullable = false)
     @Builder.Default
     private Integer stockQuantity = 0;
-
-    
 }

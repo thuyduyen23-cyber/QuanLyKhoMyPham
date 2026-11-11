@@ -43,6 +43,12 @@ public class ExportTicketDetail {
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
 
+    @Column(name = "manufacture_date")
+    private java.time.LocalDate manufactureDate;
+
+    @Column(name = "expiry_date")
+    private java.time.LocalDate expiryDate;
+
     @Column(name = "unit_price", precision = 15, scale = 2)
     private BigDecimal unitPrice;
 }

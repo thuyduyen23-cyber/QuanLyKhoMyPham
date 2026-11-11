@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    accent-color: #248277;
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-[#F7FCF9] text-slate-800 antialiased selection:bg-[#99E2B4] selection:text-[#036666];
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  input[type="date"], input[type="datetime-local"] {
+    accent-color: #248277;
+    color-scheme: light;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    filter: invert(32%) sepia(45%) saturate(830%) hue-rotate(124deg) brightness(95%) contrast(92%);
+  }
+}
+
+/* Custom Fresh Mint scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f0faf5;
+}
+::-webkit-scrollbar-thumb {
+  background: #88D4AB;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #56AB91;
+}
+
+/* Print Styles for Warehouse Tickets */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-ticket, #printable-ticket * {
+    visibility: visible;
+  }
+  #printable-ticket {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    padding: 20px;
+    background: white !important;
+    color: black !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

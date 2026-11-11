@@ -23,6 +23,9 @@ public interface ImportTicketRepository extends JpaRepository<ImportTicket, Long
     Page<ImportTicket> findBySupplierId(Long supplierId, Pageable pageable);
     boolean existsBySupplierId(Long supplierId); // có phiếu nhập không cho xóa NCC
 
+    @Query("SELECT COUNT(t) FROM ImportTicket t WHERE t.receiptDate >= :from AND t.receiptDate <= :to")
+    long countByReceiptDateBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
     /** Lịch sử nhập kho: khoảng ngày [from, to), nhà cung cấp và trạng thái (null = không lọc). */
     @Query("""
            SELECT t FROM ImportTicket t
