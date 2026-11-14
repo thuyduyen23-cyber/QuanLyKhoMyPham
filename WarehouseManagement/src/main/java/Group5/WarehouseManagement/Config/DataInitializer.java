@@ -63,32 +63,22 @@ public class DataInitializer {
                 hcmBranch = list.size() > 1 ? list.get(1) : mainBranch;
             }
 
-            // 2. Tài khoản người dùng (Data Init chuẩn theo yêu cầu)
-            // 2.1. Nguyễn Thị Thùy Duyên - ADMIN
             initOrUpdateUser(userRepo, encoder, "thuyduyen", "thuyduyen123",
                     "Nguyễn Thị Thùy Duyên", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
                     "0903123402", "079199012302", "thuyduyen.nguyen@cosmetic.vn", mainBranch);
             initOrUpdateUser(userRepo, encoder, "admin", "admin123",
-                    "Nguyễn Thị Thùy Duyên", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
+                    "Admin", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
                     "0901234567", "001095012345", "admin@cosmetic.vn", mainBranch);
 
-            // 2.2. Nguyễn Quốc Tiến Đạt - MANAGER
+          
             initOrUpdateUser(userRepo, encoder, "tiendat", "tiendat123",
                     "Nguyễn Quốc Tiến Đạt", "Trưởng Quản lý Vận hành Kho", "MANAGER",
                     "0903123401", "001098012301", "tiendat.nguyen@cosmetic.vn", mainBranch);
-            initOrUpdateUser(userRepo, encoder, "manager", "manager123",
-                    "Nguyễn Quốc Tiến Đạt", "Trưởng Quản lý Vận hành Kho", "MANAGER",
-                    "0912345678", "001198012346", "manager@cosmetic.vn", mainBranch);
+        
 
-            // 2.3. Nguyễn Thị Thanh Thảo - STAFF
             initOrUpdateUser(userRepo, encoder, "thanhthao", "thanhthao123",
                     "Nguyễn Thị Thanh Thảo", "Chuyên viên Điều phối & Kiểm kê Kho", "STAFF",
                     "0903123403", "001202012303", "thanhthao.nguyen@cosmetic.vn", mainBranch);
-            initOrUpdateUser(userRepo, encoder, "staff", "staff123",
-                    "Nguyễn Thị Thanh Thảo", "Chuyên viên Điều phối & Kiểm kê Kho", "STAFF",
-                    "0987654321", "001201012347", "staff@cosmetic.vn", mainBranch);
-
-            // 2.4. Đỗ Nguyễn Mai Phương - STAFF
             initOrUpdateUser(userRepo, encoder, "maiphuong", "maiphuong123",
                     "Đỗ Nguyễn Mai Phương", "Chuyên viên Nghiệp vụ Xuất Nhập Kho", "STAFF",
                     "0903123404", "079201012304", "maiphuong.do@cosmetic.vn", hcmBranch != null ? hcmBranch : mainBranch);

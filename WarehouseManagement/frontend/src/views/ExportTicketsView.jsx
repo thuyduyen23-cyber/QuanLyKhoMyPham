@@ -807,29 +807,6 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
             </div>
           )}
 
-          {/* Banner hướng dẫn tương ứng với loại xuất */}
-          {exportType === 'DISPOSAL' ? (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
-              <div>
-                <p className="font-bold text-rose-900">Chế độ Xuất Hủy Tiêu Chuẩn (Hàng Quá Hạn / Hỏng):</p>
-                <p className="text-[11px] text-rose-700 mt-0.5 leading-relaxed">
-                  Chỉ cho phép xuất các lô hàng <strong>đã hết hạn sử dụng</strong> hoặc hàng bị lỗi hỏng bao bì. Hệ thống tự động lọc bỏ các lô còn hạn tốt để tránh xuất nhầm hàng đạt chuẩn.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-start gap-2.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
-              <div>
-                <p className="font-bold text-emerald-900">Quy tắc Xuất Hàng Chuẩn FEFO (First Expired, First Out):</p>
-                <p className="text-[11px] text-emerald-700 mt-0.5 leading-relaxed">
-                  <strong>Khóa chặt lô hết hạn</strong>: Tuyệt đối không cho phép xuất bán hàng quá hạn. Nếu số lượng cần xuất lớn hơn tồn kho của lô hàng được chọn, hệ thống hỗ trợ <strong>tự động tách dòng</strong> để lấy tiếp từ lô còn hạn kế tiếp!
-                </p>
-              </div>
-            </div>
-          )}
-
           {/* Product Lines */}
           <div className="space-y-2 pt-2">
             <div className="flex items-center justify-between">
@@ -881,14 +858,11 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                       <CustomSelect
                         value={line.productId}
                         onChange={(val) => updateLine(idx, 'productId', val)}
-                        options={products.map((p) => {
-                          const hasExpired = batches.some(b => b.productId === p.productId && b.expiryDate && new Date(b.expiryDate) < today && (b.quantity || 0) > 0);
-                          return {
-                            value: p.productId,
-                            label: `[${p.sku}] - ${p.productName} ${hasExpired && exportType === 'DISPOSAL' ? '⚠️ (Có lô hết hạn)' : ''}`,
-                            sublabel: `Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
-                          };
-                        })}
+                        options={products.map((p) => ({
+                          value: p.productId,
+                          label: `[${p.sku}] - ${p.productName}`,
+                          sublabel: `Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
+                        }))}
                         placeholder="-- Chọn sản phẩm --"
                         rounded="rounded-xl"
                         searchable={true}
@@ -982,7 +956,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                           onClick={() => handleSplitBatchLine(idx, selectedBatch)}
                           className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-2xs transition-all cursor-pointer shrink-0 text-[11px]"
                         >
-                          ⚡ Tách dòng (Xuất {selectedBatch.quantity} lô này + tạo dòng mới)
+                          Tách dòng xuất kho
                         </button>
                       </div>
                     )}
@@ -990,7 +964,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                     {exportType !== 'DISPOSAL' && allProdBatches.length > 0 && availableBatches.length === 0 && (
                       <div className="col-span-12 p-2 bg-rose-50 border border-rose-200 rounded-xl text-[11px] text-rose-700 font-semibold flex items-center gap-1.5">
                         <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        <span>⚠️ Toàn bộ các lô của sản phẩm này đã HẾT HẠN! Nghiêm cấm xuất bán, vui lòng chọn mục đích "Xuất hủy hàng quá hạn".</span>
+                        <span>Toàn bộ các lô của sản phẩm này đã hết hạn. Vui lòng chọn loại Xuất hủy hàng.</span>
                       </div>
                     )}
 
@@ -1010,9 +984,6 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
           <div className="flex items-center justify-between p-4 bg-[#F0FAF5] rounded-2xl border border-[#BDEFD4]">
             <div>
               <span className="text-xs font-bold text-[#036666] uppercase">Tổng giá trị phiếu xuất:</span>
-              <p className="text-[11px] text-rose-600 font-bold mt-0.5">
-                ⚠️ Lưu ý: Khi xuất kho, số lượng hàng hóa trong kho sẽ tự động giảm đi.
-              </p>
             </div>
             <div className="text-xl font-black text-[#036666]">
               {formatVND(calculateTotal())}

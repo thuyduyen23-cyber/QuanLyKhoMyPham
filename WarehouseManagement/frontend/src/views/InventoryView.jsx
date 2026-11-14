@@ -135,10 +135,10 @@ export default function InventoryView({ onNavigate }) {
             </div>
             <div>
               <h1 className="text-xl font-extrabold text-[#036666] tracking-tight">
-                Quản Trị Tồn Kho Sản Phẩm
+                Tồn Kho Sản Phẩm
               </h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                Theo dõi số lượng hàng thực tế, chi tiết từng Lô Hàng (Batches), Hạn Sử Dụng (HSD) & Ngày Sản Xuất (NSX) từ các đợt nhập.
+                Theo dõi tồn kho thực tế và hạn sử dụng theo từng lô sản xuất
               </p>
             </div>
           </div>
@@ -192,11 +192,11 @@ export default function InventoryView({ onNavigate }) {
 
         <div className="p-4 rounded-2xl bg-white border border-[#E2F5EA] shadow-xs">
           <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold">Hết hàng (Tồn = 0)</span>
+            <span className="text-xs font-semibold">Hết hàng</span>
             <AlertCircle className="w-4 h-4 text-rose-500" />
           </div>
           <p className="text-2xl font-black text-rose-600">{outOfStockCount}</p>
-          <p className="text-[11px] text-rose-500 font-medium mt-1">Cần lập phiếu nhập gấp</p>
+          <p className="text-[11px] text-rose-500 font-medium mt-1">Mặt hàng cần nhập thêm</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white border border-[#E2F5EA] shadow-xs">
@@ -244,10 +244,10 @@ export default function InventoryView({ onNavigate }) {
               onChange={setStockStatusFilter}
               options={[
                 { value: 'all', label: 'Tất cả trạng thái' },
-                { value: 'in_stock', label: '✅ Còn hàng' },
-                { value: 'low_stock', label: '⚠️ Sắp hết hàng' },
-                { value: 'out_of_stock', label: '❌ Hết hàng (0)' },
-                { value: 'inactive', label: '⛔ Ngừng bán' }
+                { value: 'in_stock', label: 'Còn hàng' },
+                { value: 'low_stock', label: 'Sắp hết hàng' },
+                { value: 'out_of_stock', label: 'Hết hàng' },
+                { value: 'inactive', label: 'Ngừng bán' }
               ]}
               placeholder="Tình trạng tồn..."
               rounded="rounded-xl"
@@ -428,7 +428,7 @@ export default function InventoryView({ onNavigate }) {
                                   </span>
                                 </div>
                                 <span className="text-[11px] text-slate-500 font-medium">
-                                  Ưu tiên xuất kho tự động theo nguyên tắc <strong className="text-[#248277]">FEFO</strong> (Hạn gần nhất xuất trước)
+                                  Xuất kho ưu tiên theo hạn sử dụng (FEFO)
                                 </span>
                               </div>
 

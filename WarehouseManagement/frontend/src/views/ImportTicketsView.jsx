@@ -559,8 +559,8 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title="Lập Phiếu Nhập Kho Mỹ Phẩm"
-        subtitle="Hàng hóa nhập kho sẽ được tự động cộng dồn số lượng vào tồn kho sản phẩm"
+        title="Lập Phiếu Nhập Kho"
+        subtitle="Nhập hàng hóa, cập nhật số lượng tồn và thông tin lô sản xuất"
         maxWidth="max-w-4xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -710,10 +710,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
           {/* Total Bar */}
           <div className="flex items-center justify-between p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
             <div>
-              <span className="text-xs font-bold text-emerald-900 uppercase">Tổng tiền thanh toán phiếu nhập:</span>
-              <p className="text-[11px] text-emerald-700">
-                Lưu ý: Sau khi xác nhận, số lượng hàng hóa trong kho sẽ tự động tăng lên tương ứng.
-              </p>
+              <span className="text-xs font-bold text-emerald-900 uppercase">Tổng tiền thanh toán:</span>
             </div>
             <div className="text-xl font-black text-emerald-700">
               {formatVND(calculateTotal())}

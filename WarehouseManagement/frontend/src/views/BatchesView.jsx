@@ -81,10 +81,10 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-[#036666] tracking-tight flex items-center gap-2">
             <CalendarClock className="w-6 h-6 text-amber-600" />
-            <span>Kiểm Soát Lô Hàng, HSD & Chuẩn FEFO</span>
+            <span>Kiểm Soát Lô Hàng & Hạn Dùng</span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Theo dõi tồn kho theo từng số lô sản xuất, kiểm soát cận date và hạn dùng (Lô hàng được tự động tạo khi nhập kho).
+            Theo dõi hạn sử dụng và số lượng tồn theo từng lô sản xuất
           </p>
         </div>
 
@@ -109,23 +109,6 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
-        </div>
-      </div>
-
-      {/* Thông báo nguyên tắc tạo Lô Hàng */}
-      <div className="bg-[#F0FAF5] border border-[#BDEFD4] rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs text-[#036666]">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#248277] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-md shadow-[#248277]/20">
-            ℹ️
-          </div>
-          <div>
-            <h2 className="font-extrabold text-[#036666] uppercase tracking-wide">
-              Nguyên Tắc Quản Lý Lô Chuẩn ERP: Lô hàng chỉ phát sinh khi Nhập Kho
-            </h2>
-            <p className="text-[#358F80] mt-0.5 leading-relaxed">
-              Mỗi lô hàng gắn liền với một đợt nhập hàng cụ thể (ghi nhận Số Lô, Ngày SX, Hạn SD). Hệ thống không cho phép tạo lô tùy tiện ngoài quy trình nhập kho để đảm bảo tính toàn vẹn của dữ liệu và truy xuất nguồn gốc mỹ phẩm.
-            </p>
-          </div>
         </div>
       </div>
 
@@ -182,7 +165,7 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
           <div className="flex items-center gap-2">
             <CalendarClock className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Đang lọc theo cảnh báo: <strong>Chỉ hiển thị các lô hàng cận hạn / quá hạn cần ưu tiên xử lý FEFO ({filteredBatches.length} lô, {expiringProductsCount + expiredProductsCount} sản phẩm)</strong>
+              Đang lọc: <strong>Lô cận date và quá hạn ({filteredBatches.length})</strong>
             </span>
           </div>
           <button
@@ -219,7 +202,7 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            Tất cả lô ({batches.length})
+            Tất cả ({batches.length})
           </button>
           <button
             onClick={() => setStatusFilter('EXPIRING_SOON')}
@@ -230,7 +213,7 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
             }`}
           >
             <AlertTriangle className="w-3 h-3" />
-            <span>Cận date ({expiringBatches.length} lô • {expiringProductsCount} sp)</span>
+            <span>Cận date ({expiringBatches.length})</span>
           </button>
           <button
             onClick={() => setStatusFilter('EXPIRED')}
@@ -241,7 +224,7 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
             }`}
           >
             <XCircle className="w-3 h-3" />
-            <span>Đã hết hạn ({expiredBatches.length} lô • {expiredProductsCount} sp)</span>
+            <span>Hết hạn ({expiredBatches.length})</span>
           </button>
           <button
             onClick={() => setStatusFilter('VALID')}
@@ -252,7 +235,7 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
             }`}
           >
             <CheckCircle2 className="w-3 h-3" />
-            <span>Còn hạn an toàn ({validBatches.length} lô)</span>
+            <span>Còn hạn ({validBatches.length})</span>
           </button>
         </div>
       </div>
@@ -296,33 +279,23 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
                     let badge = null;
                     if (b.expiryStatus === 'EXPIRED') {
                       badge = (
-                        <div className="inline-flex flex-col items-center">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-lg">
-                            <XCircle className="w-3.5 h-3.5 text-rose-600" />
-                            <span>Đã hết hạn</span>
-                          </span>
-                          <span className="text-[10px] text-rose-600 font-semibold mt-0.5">
-                            CẤM BÁN - Chỉ được xuất hủy
-                          </span>
-                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
+                          <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                          <span>Hết hạn</span>
+                        </span>
                       );
                     } else if (b.expiryStatus === 'EXPIRING_SOON') {
                       badge = (
-                        <div className="inline-flex flex-col items-center">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-lg animate-pulse">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Cận date ({b.daysUntilExpiry} ngày)</span>
-                          </span>
-                          <span className="text-[10px] text-amber-700 font-semibold mt-0.5">
-                            Ưu tiên xuất bán FEFO
-                          </span>
-                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Cận date ({b.daysUntilExpiry} ngày)</span>
+                        </span>
                       );
                     } else {
                       badge = (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Còn hạn tốt ({b.daysUntilExpiry} ngày)</span>
+                          <span>Còn hạn ({b.daysUntilExpiry} ngày)</span>
                         </span>
                       );
                     }

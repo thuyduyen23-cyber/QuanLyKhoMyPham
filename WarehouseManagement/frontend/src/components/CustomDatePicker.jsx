@@ -41,6 +41,7 @@ export default function CustomDatePicker({
 
   const [popupStyle, setPopupStyle] = useState({
     top: 0,
+    bottom: 'auto',
     left: 0,
     width: 288,
     placement: 'bottom',
@@ -69,13 +70,13 @@ export default function CustomDatePicker({
       return;
     }
 
-    const popupHeight = 330; // Chiều cao chuẩn của popup lịch
+    const popupHeight = 345; // Chiều cao chuẩn của popup lịch
     const popupWidth = 288;
     const spaceBelow = viewportHeight - rect.bottom;
     const spaceAbove = rect.top;
 
-    // Ưu tiên mở xuống dưới; chỉ lật lên trên nếu phía dưới không đủ không gian (< 200px) và phía trên rộng hơn
-    const openUpward = spaceBelow < 200 && spaceAbove > spaceBelow;
+    // Ưu tiên mở xuống dưới; lật lên trên nếu phía dưới chật hẹp (< 350px) và phía trên rộng hơn phía dưới
+    const openUpward = spaceBelow < 350 && spaceAbove > spaceBelow;
 
     // Căn lề trái, giữ lịch không bị tràn ra mép màn hình
     let left = rect.left;
@@ -84,20 +85,27 @@ export default function CustomDatePicker({
     }
     if (left < 12) left = 12;
 
-    let top = 0;
+    let top = 'auto';
+    let bottom = 'auto';
+
     if (openUpward) {
-      top = Math.max(16, rect.top - popupHeight - 6);
+      bottom = Math.max(8, viewportHeight - rect.top + 6);
+      if (rect.top - 6 - popupHeight < 12) {
+        bottom = 'auto';
+        top = 12;
+      }
     } else {
-      top = rect.bottom + 6;
+      top = Math.max(8, rect.bottom + 6);
       // Nếu mép dưới bị chạm đáy màn hình, đẩy nhẹ lên để nhìn thấy toàn bộ ngày
       if (top + popupHeight > viewportHeight - 12) {
-        top = Math.max(16, viewportHeight - popupHeight - 12);
+        top = Math.max(12, viewportHeight - popupHeight - 12);
       }
     }
 
     setPopupStyle({
-      top,
-      left,
+      top: top === 'auto' ? 'auto' : `${top}px`,
+      bottom: bottom === 'auto' ? 'auto' : `${bottom}px`,
+      left: `${left}px`,
       width: popupWidth,
       placement: openUpward ? 'top' : 'bottom',
     });
@@ -252,9 +260,12 @@ export default function CustomDatePicker({
         ref={popupRef}
         style={{
           position: 'fixed',
-          top: `${popupStyle.top}px`,
+          top: popupStyle.top !== 'auto' ? popupStyle.top : 'auto',
+          bottom: popupStyle.bottom !== 'auto' ? popupStyle.bottom : 'auto',
           left: `${popupStyle.left}px`,
           width: `${popupStyle.width}px`,
+          maxHeight: 'calc(100vh - 24px)',
+          overflowY: 'auto',
           zIndex: 99999,
         }}
         className={`bg-white ${rounded} shadow-2xl shadow-slate-900/30 border border-[#BDEFD4] p-3.5 animate-in fade-in zoom-in-95 duration-100 select-none`}

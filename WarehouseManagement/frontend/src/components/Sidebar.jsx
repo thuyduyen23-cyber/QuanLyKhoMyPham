@@ -36,8 +36,8 @@ export default function Sidebar({ currentView, setCurrentView, onOpenProfile }) 
   // Section 2: Vận hành chuỗi kho vận & phân phối
   const operationalNav = [
     { id: 'dashboard', name: 'Tổng Quan Hoạt Động', icon: LayoutDashboard, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
-    { id: 'products', name: 'Danh Mục Sản Phẩm', icon: PackageCheck, roles: ['ADMIN', 'MANAGER', 'STAFF'], badge: 'Master Data' },
-    { id: 'inventory', name: 'Tồn Kho Sản Phẩm', icon: Boxes, roles: ['ADMIN', 'MANAGER', 'STAFF'], badge: 'Kho' },
+    { id: 'products', name: 'Danh Mục Sản Phẩm', icon: PackageCheck, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
+    { id: 'inventory', name: 'Tồn Kho Sản Phẩm', icon: Boxes, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
     { id: 'categories', name: 'Phân Loại Ngành Hàng', icon: Layers, roles: ['ADMIN', 'MANAGER'] },
     { id: 'batches', name: 'Kiểm Soát Lô & Cận Date', icon: CalendarClock, roles: ['ADMIN', 'MANAGER', 'STAFF'], highlight: true },
     { id: 'imports', name: 'Quản Trị Nhập Kho', icon: ArrowDownToLine, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
