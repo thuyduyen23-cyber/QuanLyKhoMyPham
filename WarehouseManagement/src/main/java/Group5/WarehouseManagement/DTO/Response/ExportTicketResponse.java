@@ -23,6 +23,8 @@ public class ExportTicketResponse {
     private String employeeName;
     private Long branchId;
     private String branchName;
+    private Long targetBranchId;
+    private String targetBranchName;
     private String exportType;
     private String status;
     private String notes;

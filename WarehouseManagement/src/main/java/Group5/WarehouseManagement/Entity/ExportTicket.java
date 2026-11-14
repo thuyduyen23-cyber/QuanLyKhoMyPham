@@ -43,6 +43,10 @@ public class ExportTicket {
     @JoinColumn(name = "branch_id", nullable = false)
     private Branch branch; 
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_branch_id")
+    private Branch targetBranch; // Chi nhánh tiếp nhận hàng (dùng khi xuất luân chuyển TRANSFER) 
+
     @Column(name = "export_type", length = 50)
     private String exportType; // SALE, RETURN_SUPPLIER, DISPOSAL
 

@@ -495,6 +495,21 @@ export const warehouseService = {
       let totalQuantity = 0;
       const formattedDetails = [];
 
+      const isTransfer = (ticketData.exportType || '').toUpperCase() === 'TRANSFER';
+      const isDisposal = (ticketData.exportType || '').toUpperCase() === 'DISPOSAL';
+
+      if (isTransfer) {
+        if (!ticketData.targetBranchId) {
+          throw new Error("Vui lòng chọn chi nhánh tiếp nhận hàng khi xuất luân chuyển nội bộ!");
+        }
+        if (Number(ticketData.targetBranchId) === Number(ticketData.branchId)) {
+          throw new Error("Chi nhánh tiếp nhận phải khác với chi nhánh xuất hàng!");
+        }
+      }
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
       for (let i = 0; i < ticketData.details.length; i++) {
         const d = ticketData.details[i];
         const prod = localProducts.find(p => p.productId === Number(d.productId));
@@ -503,11 +518,44 @@ export const warehouseService = {
           throw new Error(`Sản phẩm '${prod.productName}' không đủ tồn kho (Còn: ${prod.stockQuantity}, yêu cầu: ${reqQty})`);
         }
 
+        // Kiểm tra lô cụ thể nếu người dùng chọn đích danh
+        if (d.batchId) {
+          const selectedBatch = localBatches.find(b => b.batchId === Number(d.batchId));
+          if (selectedBatch && selectedBatch.expiryDate) {
+            const expDate = new Date(selectedBatch.expiryDate);
+            expDate.setHours(0, 0, 0, 0);
+            const isExpired = expDate < today;
+
+            if (!isDisposal && isExpired) {
+              throw new Error(`Lô '${selectedBatch.batchCode}' của sản phẩm '${prod?.productName}' đã hết hạn vào ngày ${selectedBatch.expiryDate}. Nghiêm cấm xuất bán hàng đã hết hạn sử dụng!`);
+            }
+            if (isDisposal && !isExpired && (!ticketData.notes || !ticketData.notes.toLowerCase().includes('hỏng'))) {
+              throw new Error(`Lô '${selectedBatch.batchCode}' vẫn còn hạn sử dụng (${selectedBatch.expiryDate}). Xuất hủy chỉ áp dụng cho các lô hàng đã hết hạn hoặc bị hỏng!`);
+            }
+          }
+        }
+
         // Triển khai nguyên tắc FEFO (First Expired, First Out):
-        // Sắp xếp các lô có tồn kho của sản phẩm tăng dần theo HSD (lô gần hết hạn nhất lên trước)
-        const prodBatches = localBatches
+        // Sắp xếp các lô có tồn kho của sản phẩm tăng dần theo HSD
+        let allProdBatches = localBatches
           .filter(b => b.productId === Number(d.productId) && (b.quantity || 0) > 0)
           .sort((a, b) => new Date(a.expiryDate || '2099-12-31') - new Date(b.expiryDate || '2099-12-31'));
+
+        let prodBatches;
+        if (isDisposal) {
+          // Xuất hủy: Lọc các lô đã hết hạn trước
+          prodBatches = allProdBatches.filter(b => b.expiryDate && new Date(b.expiryDate) < today);
+          if (prodBatches.length === 0) {
+            prodBatches = allProdBatches; // Nếu không có lô hết hạn thì lấy tất cả (cho phép xuất hủy hàng hỏng)
+          }
+        } else {
+          // Xuất bán / Luân chuyển: CHỈ LẤY CÁC LÔ CÒN HẠN SỬ DỤNG!
+          prodBatches = allProdBatches.filter(b => !b.expiryDate || new Date(b.expiryDate) >= today);
+
+          if (prodBatches.length === 0 && allProdBatches.length > 0) {
+            throw new Error(`Sản phẩm '${prod?.productName}' hiện chỉ có các lô đã hết hạn sử dụng. Không thể xuất bán, vui lòng lập phiếu xuất hủy!`);
+          }
+        }
 
         let needed = reqQty;
         if (prodBatches.length > 0) {
@@ -584,6 +632,7 @@ export const warehouseService = {
       }
 
       const branch = localBranches.find(b => b.branchId === Number(ticketData.branchId));
+      const targetBranch = ticketData.targetBranchId ? localBranches.find(b => b.branchId === Number(ticketData.targetBranchId)) : null;
 
       const newTicket = {
         receiptId: Date.now(),
@@ -592,6 +641,8 @@ export const warehouseService = {
         employeeName: currentUser ? currentUser.fullName : "Nhân viên xuất kho",
         branchId: ticketData.branchId,
         branchName: branch ? branch.branchName : "Kho Tổng Hà Nội",
+        targetBranchId: targetBranch?.branchId || null,
+        targetBranchName: targetBranch?.branchName || null,
         exportType: ticketData.exportType || "SALE",
         status: "COMPLETED",
         notes: ticketData.notes || "",

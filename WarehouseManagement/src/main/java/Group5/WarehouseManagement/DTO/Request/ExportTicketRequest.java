@@ -22,6 +22,8 @@ public class ExportTicketRequest {
     @NotNull(message = "ID chi nhánh / kho không được để trống")
     private Long branchId;
 
+    private Long targetBranchId; // Chi nhánh đích nhận hàng (khi xuất luân chuyển TRANSFER)
+
     @Builder.Default
     private String exportType = "SALE"; // SALE, TRANSFER, DISPOSAL, RETURN_SUPPLIER
 

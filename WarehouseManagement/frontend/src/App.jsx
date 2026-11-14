@@ -6,6 +6,7 @@ import PrintInvoiceModal from './components/PrintInvoiceModal';
 import ProfileModal from './components/ProfileModal';
 import DashboardView from './views/DashboardView';
 import ProductsView from './views/ProductsView';
+import InventoryView from './views/InventoryView';
 import CategoriesView from './views/CategoriesView';
 import BatchesView from './views/BatchesView';
 import ImportTicketsView from './views/ImportTicketsView';
@@ -140,6 +141,11 @@ function MainApp() {
               initialFilterStock={productStockFilter}
               onClearCategory={() => setSelectedCategoryId('')}
               onClearFilterStock={() => setProductStockFilter('all')}
+            />
+          )}
+          {currentView === 'inventory' && (
+            <InventoryView
+              onNavigate={(v) => setCurrentView(v)}
             />
           )}
           {currentView === 'categories' && (

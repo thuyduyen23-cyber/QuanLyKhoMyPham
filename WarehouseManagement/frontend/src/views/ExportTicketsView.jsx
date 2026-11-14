@@ -41,6 +41,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
   // Modal Create
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [branchId, setBranchId] = useState('');
+  const [targetBranchId, setTargetBranchId] = useState('');
   const [exportType, setExportType] = useState('SALE');
   const [notes, setNotes] = useState('');
   const [details, setDetails] = useState([
@@ -77,6 +78,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
       setBatches(batchRes.batches);
 
       if (bRes.branches.length > 0) setBranchId(bRes.branches[0].branchId);
+      if (bRes.branches.length > 1) setTargetBranchId(bRes.branches[1].branchId);
       if (pRes.products.length > 0) {
         const prod = pRes.products[0];
         const pBatches = batchRes.batches.filter(b => b.productId === prod.productId);
@@ -129,6 +131,43 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
     setDetails(next);
   };
 
+  const handleSplitBatchLine = (idx, selectedBatch) => {
+    const currentLine = details[idx];
+    const excessQty = Number(currentLine.quantity) - Number(selectedBatch.quantity);
+    if (excessQty <= 0) return;
+
+    const next = [...details];
+    // Dòng hiện tại nhận đủ số lượng tồn khả dụng của lô này
+    next[idx] = {
+      ...currentLine,
+      quantity: selectedBatch.quantity
+    };
+
+    // Tìm các lô tiếp theo còn hạn có tồn kho của sản phẩm này
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const candidateBatches = batches
+      .filter(b => b.productId === Number(currentLine.productId)
+        && b.batchId !== selectedBatch.batchId
+        && (exportType === 'DISPOSAL' ? (b.expiryDate && new Date(b.expiryDate) < today) : (!b.expiryDate || new Date(b.expiryDate) >= today))
+        && (b.quantity || 0) > 0)
+      .sort((a, b) => new Date(a.expiryDate || '2099-12-31') - new Date(b.expiryDate || '2099-12-31'));
+
+    const nextBatch = candidateBatches[0];
+
+    // Thêm dòng mới cho số lượng còn lại
+    next.splice(idx + 1, 0, {
+      productId: currentLine.productId,
+      batchId: nextBatch ? nextBatch.batchId : '',
+      quantity: excessQty,
+      unitPrice: currentLine.unitPrice
+    });
+
+    setDetails(next);
+    setSuccessNotice(`⚡ Đã tự động tách 2 dòng: Lô [${selectedBatch.batchCode}] (${selectedBatch.quantity}) và Lô [${nextBatch ? nextBatch.batchCode : 'FEFO tiếp theo'}] (${excessQty})!`);
+    setTimeout(() => setSuccessNotice(''), 5000);
+  };
+
   const calculateTotal = () => {
     return details.reduce((sum, d) => sum + (Number(d.quantity) || 0) * (Number(d.unitPrice) || 0), 0);
   };
@@ -137,9 +176,24 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
     e.preventDefault();
     setSaving(true);
     setErrorMsg('');
+
+    if (exportType === 'TRANSFER') {
+      if (!targetBranchId) {
+        setErrorMsg('Vui lòng chọn chi nhánh tiếp nhận hàng khi xuất luân chuyển nội bộ!');
+        setSaving(false);
+        return;
+      }
+      if (Number(targetBranchId) === Number(branchId)) {
+        setErrorMsg('Chi nhánh tiếp nhận phải khác với chi nhánh xuất hàng!');
+        setSaving(false);
+        return;
+      }
+    }
+
     try {
       const payload = {
         branchId: Number(branchId),
+        targetBranchId: exportType === 'TRANSFER' ? Number(targetBranchId) : null,
         exportType,
         notes,
         details: details.map(d => ({
@@ -539,7 +593,16 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                         </span>
                       </td>
                       <td className="py-3.5 px-3 text-slate-700 font-medium whitespace-nowrap">
-                        {t.branchName}
+                        {t.exportType === 'TRANSFER' && t.targetBranchName ? (
+                          <div>
+                            <span className="font-semibold text-slate-800">{t.branchName}</span>
+                            <div className="text-[10px] text-purple-700 font-bold flex items-center gap-1 mt-0.5">
+                              <span>➔ Nhận: {t.targetBranchName}</span>
+                            </div>
+                          </div>
+                        ) : (
+                          t.branchName
+                        )}
                       </td>
                       <td className="py-3.5 px-3 text-slate-700">
                         {t.employeeName || 'Nhân viên'}
@@ -595,7 +658,10 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
             <div className="grid grid-cols-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
               <div>
                 <p><strong>Ngày xuất:</strong> {new Date(selectedTicket.receiptDate).toLocaleString('vi-VN')}</p>
-                <p><strong>Kho:</strong> {selectedTicket.branchName}</p>
+                <p><strong>Kho xuất:</strong> {selectedTicket.branchName}</p>
+                {selectedTicket.exportType === 'TRANSFER' && selectedTicket.targetBranchName && (
+                  <p className="text-purple-700 font-bold mt-0.5"><strong>Chi nhánh đích:</strong> {selectedTicket.targetBranchName}</p>
+                )}
               </div>
               <div>
                 <p><strong>Người lập:</strong> {selectedTicket.employeeName}</p>
@@ -689,10 +755,10 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                 value={exportType}
                 onChange={(val) => setExportType(val)}
                 options={[
-                  { value: 'SALE', label: 'Xuất bán lẻ / Đại lý đối tác' },
-                  { value: 'TRANSFER', label: 'Xuất luân chuyển chi nhánh' },
-                  { value: 'DISPOSAL', label: 'Xuất hủy hàng quá hạn / Hỏng' },
-                  { value: 'RETURN_SUPPLIER', label: 'Xuất trả nhà cung cấp' }
+                  { value: 'SALE', label: '🛍️ Xuất bán lẻ / Đại lý đối tác' },
+                  { value: 'TRANSFER', label: '🔄 Xuất luân chuyển chi nhánh' },
+                  { value: 'DISPOSAL', label: '⚠️ Xuất hủy hàng quá hạn / Hỏng' },
+                  { value: 'RETURN_SUPPLIER', label: '📦 Xuất trả nhà cung cấp' }
                 ]}
                 placeholder="-- Mục đích xuất --"
                 required={true}
@@ -700,29 +766,69 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
               />
             </div>
 
+            {exportType === 'TRANSFER' ? (
+              <div>
+                <label className="block text-xs font-bold text-purple-800 mb-1">Chi nhánh nhận hàng *</label>
+                <CustomSelect
+                  value={targetBranchId}
+                  onChange={(val) => setTargetBranchId(val)}
+                  options={branches
+                    .filter((b) => Number(b.branchId) !== Number(branchId))
+                    .map((b) => ({ value: b.branchId, label: `Kho ${b.branchName}` }))}
+                  placeholder="-- Chọn chi nhánh nhận --"
+                  required={true}
+                  rounded="rounded-2xl"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú phiếu xuất</label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={exportType === 'DISPOSAL' ? 'Lý do xuất hủy (hết hạn / vỡ hỏng)...' : 'VD: Xuất cho Hasaki Beauty...'}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                />
+              </div>
+            )}
+          </div>
+
+          {exportType === 'TRANSFER' && (
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú phiếu xuất</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú điều phối luân chuyển</label>
               <input
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="VD: Xuất cho Hasaki Beauty..."
+                placeholder="VD: Điều chuyển tăng cường hàng cho chi nhánh..."
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
               />
             </div>
-          </div>
+          )}
 
-          <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-start gap-2.5">
-            <div className="p-1 rounded-md bg-emerald-100 text-emerald-700 mt-0.5 shrink-0">
-              <CheckCircle2 className="w-3.5 h-3.5" />
+          {/* Banner hướng dẫn tương ứng với loại xuất */}
+          {exportType === 'DISPOSAL' ? (
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+              <div>
+                <p className="font-bold text-rose-900">Chế độ Xuất Hủy Tiêu Chuẩn (Hàng Quá Hạn / Hỏng):</p>
+                <p className="text-[11px] text-rose-700 mt-0.5 leading-relaxed">
+                  Chỉ cho phép xuất các lô hàng <strong>đã hết hạn sử dụng</strong> hoặc hàng bị lỗi hỏng bao bì. Hệ thống tự động lọc bỏ các lô còn hạn tốt để tránh xuất nhầm hàng đạt chuẩn.
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="font-bold text-emerald-900">Quy tắc FEFO tự động (First Expired, First Out):</p>
-              <p className="text-[11px] text-emerald-700 mt-0.5 leading-relaxed">
-                Hệ thống tự động ưu tiên xuất lô cận hạn trước. Khi số lượng xuất lớn hơn số lượng tồn của lô sắp hết hạn, hệ thống sẽ tự động phân bổ và lưu thành 2 dòng chi tiết (lô sắp hết hạn + lô mới) trong cơ sở dữ liệu và in đủ NSX, HSD trên hóa đơn.
-              </p>
+          ) : (
+            <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-start gap-2.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+              <div>
+                <p className="font-bold text-emerald-900">Quy tắc Xuất Hàng Chuẩn FEFO (First Expired, First Out):</p>
+                <p className="text-[11px] text-emerald-700 mt-0.5 leading-relaxed">
+                  <strong>Khóa chặt lô hết hạn</strong>: Tuyệt đối không cho phép xuất bán hàng quá hạn. Nếu số lượng cần xuất lớn hơn tồn kho của lô hàng được chọn, hệ thống hỗ trợ <strong>tự động tách dòng</strong> để lấy tiếp từ lô còn hạn kế tiếp!
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Product Lines */}
           <div className="space-y-2 pt-2">
@@ -743,7 +849,22 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
             <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
               {details.map((line, idx) => {
                 const prod = products.find(p => p.productId === Number(line.productId));
-                const availableBatches = batches.filter(b => b.productId === Number(line.productId));
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+
+                const allProdBatches = batches.filter(b => b.productId === Number(line.productId) && (b.quantity || 0) > 0);
+
+                let availableBatches;
+                if (exportType === 'DISPOSAL') {
+                  // Xuất hủy: Chỉ hiển thị lô đã hết hạn
+                  availableBatches = allProdBatches.filter(b => b.expiryDate && new Date(b.expiryDate) < today);
+                } else {
+                  // Xuất bán / Luân chuyển: TUYỆT ĐỐI KHÔNG HIỂN THỊ LÔ HẾT HẠN!
+                  availableBatches = allProdBatches.filter(b => !b.expiryDate || new Date(b.expiryDate) >= today);
+                }
+
+                const selectedBatch = availableBatches.find(b => b.batchId === Number(line.batchId));
+                const isBatchOverQty = selectedBatch && Number(line.quantity) > Number(selectedBatch.quantity);
 
                 return (
                   <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2 items-center text-xs">
@@ -753,18 +874,21 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                         <label className="text-[10px] font-semibold text-slate-500">Sản phẩm mỹ phẩm</label>
                         {prod && (
                           <span className={`text-[10px] font-bold ${prod.stockQuantity < line.quantity ? 'text-rose-600' : 'text-emerald-700'}`}>
-                            Tồn: {prod.stockQuantity}
+                            Tổng tồn kho: {prod.stockQuantity} {prod.unit || ''}
                           </span>
                         )}
                       </div>
                       <CustomSelect
                         value={line.productId}
                         onChange={(val) => updateLine(idx, 'productId', val)}
-                        options={products.map((p) => ({
-                          value: p.productId,
-                          label: `[${p.sku}] - ${p.productName}`,
-                          sublabel: `Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
-                        }))}
+                        options={products.map((p) => {
+                          const hasExpired = batches.some(b => b.productId === p.productId && b.expiryDate && new Date(b.expiryDate) < today && (b.quantity || 0) > 0);
+                          return {
+                            value: p.productId,
+                            label: `[${p.sku}] - ${p.productName} ${hasExpired && exportType === 'DISPOSAL' ? '⚠️ (Có lô hết hạn)' : ''}`,
+                            sublabel: `Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
+                          };
+                        })}
                         placeholder="-- Chọn sản phẩm --"
                         rounded="rounded-xl"
                         searchable={true}
@@ -773,18 +897,25 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
 
                     {/* Batch Selection (FEFO suggestion) */}
                     <div className="col-span-12 sm:col-span-3">
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        Lô xuất (Ưu tiên FEFO)
-                      </label>
+                      <div className="flex justify-between items-center mb-0.5">
+                        <label className="text-[10px] font-semibold text-slate-500">
+                          {exportType === 'DISPOSAL' ? 'Lô xuất hủy (Quá hạn)' : 'Lô xuất (Ưu tiên FEFO)'}
+                        </label>
+                        {selectedBatch && (
+                          <span className="text-[10px] font-bold text-[#036666] bg-[#E8F8F0] px-1.5 py-0.2 rounded border border-[#BDEFD4]">
+                            Tồn lô: {selectedBatch.quantity}
+                          </span>
+                        )}
+                      </div>
                       <CustomSelect
                         value={line.batchId}
                         onChange={(val) => updateLine(idx, 'batchId', val)}
                         options={[
-                          { value: '', label: 'Lô mặc định hệ thống' },
+                          { value: '', label: exportType === 'DISPOSAL' ? 'Tự động lấy lô quá hạn' : 'Tự động phân bổ FEFO (Khuyên dùng)' },
                           ...availableBatches.map(b => ({
                             value: b.batchId,
-                            label: `${b.batchCode}`,
-                            sublabel: `HSD: ${b.expiryDate}`
+                            label: `${b.batchCode} (Tồn: ${b.quantity} ${prod?.unit || ''})`,
+                            sublabel: `HSD: ${b.expiryDate} • Tồn kho lô: ${b.quantity}`
                           }))
                         ]}
                         placeholder="Chọn lô xuất..."
@@ -802,14 +933,18 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                         value={line.quantity}
                         onChange={(e) => updateLine(idx, 'quantity', e.target.value)}
                         className={`w-full px-2 py-1.5 rounded-lg bg-white border text-center font-bold text-xs ${
-                          prod && prod.stockQuantity < line.quantity ? 'border-rose-400 bg-rose-50 text-rose-700' : 'border-slate-200'
+                          (prod && prod.stockQuantity < line.quantity) || isBatchOverQty
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-200'
                         }`}
                       />
                     </div>
 
                     {/* Unit Price */}
                     <div className="col-span-6 sm:col-span-2">
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Đơn giá bán (VNĐ)</label>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        {exportType === 'DISPOSAL' ? 'Giá vốn hủy (VNĐ)' : 'Đơn giá bán (VNĐ)'}
+                      </label>
                       <input
                         type="number"
                         min="0"
@@ -826,11 +961,45 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                         type="button"
                         disabled={details.length <= 1}
                         onClick={() => removeLine(idx)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 disabled:opacity-30 rounded"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 disabled:opacity-30 rounded cursor-pointer"
+                        title="Xóa dòng này"
                       >
                         <Trash className="w-4 h-4" />
                       </button>
                     </div>
+
+                    {/* Tự động cảnh báo & nút tách dòng khi số lượng xuất > tồn kho của lô */}
+                    {isBatchOverQty && (
+                      <div className="col-span-12 mt-1 p-2 bg-amber-50 border border-amber-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 animate-in fade-in">
+                        <div className="flex items-center gap-1.5">
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>
+                            Lô <strong>{selectedBatch.batchCode}</strong> chỉ còn tồn <strong>{selectedBatch.quantity}</strong> {prod?.unit || 'sản phẩm'} (yêu cầu xuất: {line.quantity}).
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSplitBatchLine(idx, selectedBatch)}
+                          className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-2xs transition-all cursor-pointer shrink-0 text-[11px]"
+                        >
+                          ⚡ Tách dòng (Xuất {selectedBatch.quantity} lô này + tạo dòng mới)
+                        </button>
+                      </div>
+                    )}
+
+                    {exportType !== 'DISPOSAL' && allProdBatches.length > 0 && availableBatches.length === 0 && (
+                      <div className="col-span-12 p-2 bg-rose-50 border border-rose-200 rounded-xl text-[11px] text-rose-700 font-semibold flex items-center gap-1.5">
+                        <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <span>⚠️ Toàn bộ các lô của sản phẩm này đã HẾT HẠN! Nghiêm cấm xuất bán, vui lòng chọn mục đích "Xuất hủy hàng quá hạn".</span>
+                      </div>
+                    )}
+
+                    {exportType === 'DISPOSAL' && availableBatches.length === 0 && (
+                      <div className="col-span-12 p-2 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800 font-semibold flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>Sản phẩm này hiện không có lô hàng nào quá hạn sử dụng.</span>
+                      </div>
+                    )}
                   </div>
                 );
               })}
