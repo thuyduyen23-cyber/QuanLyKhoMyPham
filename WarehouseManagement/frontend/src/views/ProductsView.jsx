@@ -286,20 +286,20 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-[#036666] tracking-tight flex items-center gap-2">
             <ButterflyLogo className="w-6 h-6 text-[#248277]" />
-            <span>Bộ Sưu Tập Sản Phẩm & Định Danh Hàng Hóa</span>
+            <span>Danh Mục Sản Phẩm</span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Quản trị quy chuẩn mã định danh SKU, phân loại dòng hàng, định giá niêm yết và kiểm soát ngưỡng tồn an toàn
+            Quản lý thông tin sản phẩm, phân loại ngành hàng và chính sách giá bán
           </p>
         </div>
 
         {canManage ? (
           <button
             onClick={openCreateModal}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold shadow-md shadow-[#248277]/20 transition-all active:scale-95 shrink-0"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold shadow-md shadow-[#248277]/20 transition-all active:scale-95 shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Thêm Sản Phẩm Mới</span>
+            <span>Thêm sản phẩm</span>
           </button>
         ) : (
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-forest-50 text-forest-800 rounded-xl text-xs font-medium border border-forest-200">
@@ -360,11 +360,11 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
 
       {/* Alert Filter Banner: Đang lọc các sản phẩm sắp hết hàng */}
       {filterStock === 'low' && (
-        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-3 text-xs text-rose-800 shadow-xs animate-in fade-in duration-150">
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-3 text-xs text-amber-900 shadow-2xs">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Đang lọc theo cảnh báo: <strong>Chỉ hiển thị các sản phẩm dưới ngưỡng an toàn ({lowStockCount} sản phẩm sắp hết hàng)</strong>
+              Đang lọc: <strong>Sản phẩm sắp hết hàng ({lowStockCount})</strong>
             </span>
           </div>
           <button
@@ -372,27 +372,27 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
               setFilterStock('all');
               if (onClearFilterStock) onClearFilterStock();
             }}
-            className="px-3 py-1 bg-white hover:bg-rose-100 text-rose-700 font-bold rounded-xl border border-rose-200 transition-colors shadow-2xs cursor-pointer shrink-0"
+            className="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-800 font-semibold rounded-lg border border-amber-200 transition-colors cursor-pointer shrink-0"
           >
-            ✕ Hiển thị tất cả
+            ✕ Bỏ lọc
           </button>
         </div>
       )}
 
       {/* Alert Filter Banner: Đang lọc sản phẩm Ngừng bán */}
       {filterStatus === 'INACTIVE' && (
-        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl flex items-center justify-between gap-3 text-xs shadow-xs animate-in fade-in duration-150">
+        <div className="p-3 bg-slate-50 border border-slate-200 text-slate-800 rounded-xl flex items-center justify-between gap-3 text-xs shadow-2xs">
           <div className="flex items-center gap-2">
-            <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <XCircle className="w-4 h-4 text-slate-500 shrink-0" />
             <span>
-              Đang lọc danh mục: <strong>Sản phẩm đã ngừng bán / Tạm ngưng kinh doanh ({filteredProducts.length} mặt hàng)</strong>
+              Đang lọc: <strong>Sản phẩm ngừng bán ({filteredProducts.length})</strong>
             </span>
           </div>
           <button
             onClick={() => setFilterStatus('all')}
-            className="px-3 py-1 bg-white hover:bg-rose-100 text-rose-700 font-bold rounded-xl border border-rose-200 transition-colors shadow-2xs cursor-pointer shrink-0"
+            className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 font-semibold rounded-lg border border-slate-200 transition-colors cursor-pointer shrink-0"
           >
-            ✕ Hiển thị tất cả
+            ✕ Bỏ lọc
           </button>
         </div>
       )}
@@ -577,8 +577,8 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
             value={filterStock}
             onChange={(val) => setFilterStock(val)}
             options={[
-              { value: 'all', label: '📦 Tất cả mức tồn kho' },
-              { value: 'low', label: '⚠️ Sắp hết hàng (Tồn ≤ Min)' }
+              { value: 'all', label: 'Tất cả mức tồn' },
+              { value: 'low', label: 'Sắp hết hàng' }
             ]}
             className="w-52"
             rounded="rounded-2xl"
@@ -674,37 +674,38 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                         {formatVND(p.sellingPrice)}
                       </td>
 
-                      {/* Stock Quantity */}
+                      {/* Stock Quantity & State */}
                       <td className="py-3.5 px-3 text-center">
                         <div className="inline-flex flex-col items-center">
-                          <span
-                            className={`font-black text-xs px-2.5 py-0.5 rounded-full ${
-                              isInactive
-                                ? 'bg-slate-100 text-slate-500 border border-slate-200'
-                                : isLow
-                                ? 'bg-rose-100 text-rose-700 border border-rose-200 animate-pulse'
-                                : 'bg-emerald-100 text-emerald-800'
-                            }`}
-                          >
-                            {p.stockQuantity} {p.unit || 'cái'}
-                          </span>
-                          {isLow && (
-                            <span className="text-[10px] text-rose-500 font-bold mt-0.5">
-                              Tối thiểu: {p.minStock}
+                          {isInactive ? (
+                            <span className="font-semibold text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                              Ngừng bán
+                            </span>
+                          ) : p.stockQuantity === 0 ? (
+                            <span className="font-bold text-xs px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                              Hết hàng
+                            </span>
+                          ) : isLow ? (
+                            <span className="font-bold text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                              Sắp hết ({p.stockQuantity})
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              {p.stockQuantity} {p.unit || ''}
                             </span>
                           )}
                         </div>
                       </td>
 
-                      {/* Status */}
+                      {/* Trạng thái kinh doanh */}
                       <td className="py-3.5 px-3 text-center">
                         {p.status === 'ACTIVE' ? (
                           <button
                             type="button"
                             onClick={() => canManage && handleToggleStatus(p)}
-                            title={canManage ? "Bấm để chuyển sang Ngừng bán" : undefined}
+                            title={canManage ? "Chuyển sang Ngừng bán" : undefined}
                             className={`inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 transition-all ${
-                              canManage ? 'hover:bg-emerald-100 hover:border-emerald-300 cursor-pointer shadow-2xs' : ''
+                              canManage ? 'hover:bg-emerald-100 cursor-pointer shadow-2xs' : ''
                             }`}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
@@ -714,12 +715,12 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                           <button
                             type="button"
                             onClick={() => canManage && handleToggleStatus(p)}
-                            title={canManage ? "Bấm để mở bán lại" : undefined}
-                            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200 transition-all ${
-                              canManage ? 'hover:bg-rose-100 hover:border-rose-300 cursor-pointer shadow-2xs' : ''
+                            title={canManage ? "Mở bán lại" : undefined}
+                            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-300 transition-all ${
+                              canManage ? 'hover:bg-slate-200 cursor-pointer shadow-2xs' : ''
                             }`}
                           >
-                            <XCircle className="w-3.5 h-3.5 text-rose-500" />
+                            <XCircle className="w-3.5 h-3.5 text-slate-500" />
                             <span>Ngừng bán</span>
                           </button>
                         )}

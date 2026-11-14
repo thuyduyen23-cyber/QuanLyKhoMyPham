@@ -56,15 +56,33 @@ public class ExportTicketService implements IExportTicketService {
         Branch branch = branchRepository.findById(request.getBranchId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chi nhánh với id = " + request.getBranchId()));
 
+        Branch targetBranch = null;
+        String exportType = request.getExportType() != null ? request.getExportType().toUpperCase() : "SALE";
+
+        if ("TRANSFER".equalsIgnoreCase(exportType)) {
+            if (request.getTargetBranchId() == null) {
+                throw new BadRequestException("Vui lòng chọn chi nhánh tiếp nhận hàng khi xuất luân chuyển nội bộ!");
+            }
+            if (request.getTargetBranchId().equals(request.getBranchId())) {
+                throw new BadRequestException("Chi nhánh tiếp nhận phải khác với chi nhánh xuất hàng!");
+            }
+            targetBranch = branchRepository.findById(request.getTargetBranchId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chi nhánh đích với id = " + request.getTargetBranchId()));
+        }
+
         ExportTicket ticket = ExportTicket.builder()
                 .receiptDate(request.getReceiptDate() != null ? request.getReceiptDate() : LocalDateTime.now())
                 .employee(employee)
                 .branch(branch)
-                .exportType(request.getExportType() != null ? request.getExportType() : "SALE")
+                .targetBranch(targetBranch)
+                .exportType(exportType)
                 .status("COMPLETED")
                 .notes(request.getNotes())
                 .details(new ArrayList<>())
                 .build();
+
+        LocalDate today = LocalDate.now();
+        boolean isDisposal = "DISPOSAL".equalsIgnoreCase(exportType);
 
         for (ExportTicketDetailRequest line : request.getDetails()) {
             Product product = productRepository.findById(line.getProductId())
@@ -76,11 +94,52 @@ public class ExportTicketService implements IExportTicketService {
                         + ") không đủ tồn kho để xuất. Tồn hiện tại: " + currentStock + ", yêu cầu: " + line.getQuantity());
             }
 
+            // Kiểm tra chỉ định lô cụ thể từ người dùng
+            if (line.getBatchId() != null) {
+                Batch selectedBatch = batchRepository.findById(line.getBatchId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lô hàng với id = " + line.getBatchId()));
+
+                boolean isExpired = selectedBatch.getExpiryDate() != null && selectedBatch.getExpiryDate().isBefore(today);
+
+                if (!isDisposal && isExpired) {
+                    throw new BadRequestException("Lô '" + selectedBatch.getBatchCode() + "' của sản phẩm '"
+                            + product.getProductName() + "' đã hết hạn vào ngày " + selectedBatch.getExpiryDate()
+                            + ". Nghiêm cấm xuất bán hàng đã hết hạn sử dụng!");
+                }
+
+                if (isDisposal && !isExpired && (request.getNotes() == null || !request.getNotes().toLowerCase().contains("hỏng"))) {
+                    throw new BadRequestException("Lô '" + selectedBatch.getBatchCode() + "' vẫn còn hạn sử dụng ("
+                            + selectedBatch.getExpiryDate() + "). Xuất hủy chỉ áp dụng cho các lô hàng đã hết hạn hoặc bị hỏng!");
+                }
+            }
+
             // Triển khai nguyên tắc FEFO (First Expired, First Out):
             // Lấy danh sách các lô hàng của sản phẩm được sắp xếp tăng dần theo Hạn sử dụng (hết hạn sớm nhất lên đầu)
-            List<Batch> availableBatches = batchRepository.findByProductOrderByExpiryDateAsc(product).stream()
+            List<Batch> productBatches = batchRepository.findByProductOrderByExpiryDateAsc(product).stream()
                     .filter(b -> b.getQuantity() != null && b.getQuantity() > 0)
                     .collect(Collectors.toList());
+
+            List<Batch> availableBatches;
+            if (isDisposal) {
+                // Xuất hủy: Ưu tiên các lô đã hết hạn trước
+                availableBatches = productBatches.stream()
+                        .filter(b -> b.getExpiryDate() != null && b.getExpiryDate().isBefore(today))
+                        .collect(Collectors.toList());
+                // Nếu không có lô hết hạn nào nhưng người dùng yêu cầu xuất hủy hàng hỏng
+                if (availableBatches.isEmpty()) {
+                    availableBatches = productBatches;
+                }
+            } else {
+                // Xuất bán / Luân chuyển: CHỈ LẤY CÁC LÔ CÒN HẠN SỬ DỤNG!
+                availableBatches = productBatches.stream()
+                        .filter(b -> b.getExpiryDate() == null || !b.getExpiryDate().isBefore(today))
+                        .collect(Collectors.toList());
+
+                if (availableBatches.isEmpty() && !productBatches.isEmpty()) {
+                    throw new BadRequestException("Sản phẩm '" + product.getProductName()
+                            + "' hiện chỉ có các lô đã hết hạn sử dụng. Không thể xuất bán, vui lòng lập phiếu xuất hủy!");
+                }
+            }
 
             int needed = line.getQuantity();
 
@@ -209,6 +268,8 @@ public class ExportTicketService implements IExportTicketService {
                 .employeeName(ticket.getEmployee() != null ? ticket.getEmployee().getFullName() : null)
                 .branchId(ticket.getBranch() != null ? ticket.getBranch().getBranchId() : null)
                 .branchName(ticket.getBranch() != null ? ticket.getBranch().getBranchName() : null)
+                .targetBranchId(ticket.getTargetBranch() != null ? ticket.getTargetBranch().getBranchId() : null)
+                .targetBranchName(ticket.getTargetBranch() != null ? ticket.getTargetBranch().getBranchName() : null)
                 .exportType(ticket.getExportType())
                 .status(ticket.getStatus())
                 .notes(ticket.getNotes())

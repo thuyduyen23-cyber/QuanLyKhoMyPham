@@ -2,6 +2,7 @@ import React from 'react';
 import {
   LayoutDashboard,
   PackageCheck,
+  Boxes,
   Layers,
   CalendarClock,
   ArrowDownToLine,
@@ -35,9 +36,10 @@ export default function Sidebar({ currentView, setCurrentView, onOpenProfile }) 
   // Section 2: Vận hành chuỗi kho vận & phân phối
   const operationalNav = [
     { id: 'dashboard', name: 'Tổng Quan Hoạt Động', icon: LayoutDashboard, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
-    { id: 'products', name: isStaff ? 'Tra Cứu Hàng Hóa & Bán Hàng' : 'Bộ Sưu Tập Sản Phẩm', icon: PackageCheck, roles: ['ADMIN', 'MANAGER', 'STAFF'], badge: isStaff ? 'Bán hàng' : 'Kho' },
+    { id: 'products', name: 'Danh Mục Sản Phẩm', icon: PackageCheck, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
+    { id: 'inventory', name: 'Tồn Kho Sản Phẩm', icon: Boxes, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
     { id: 'categories', name: 'Phân Loại Ngành Hàng', icon: Layers, roles: ['ADMIN', 'MANAGER'] },
-    { id: 'batches', name: 'Kiểm Soát Lô & HSD (FEFO)', icon: CalendarClock, roles: ['ADMIN', 'MANAGER', 'STAFF'], highlight: true },
+    { id: 'batches', name: 'Kiểm Soát Lô & Cận Date', icon: CalendarClock, roles: ['ADMIN', 'MANAGER', 'STAFF'], highlight: true },
     { id: 'imports', name: 'Quản Trị Nhập Kho', icon: ArrowDownToLine, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
     { id: 'exports', name: isStaff ? 'Lập Phiếu Xuất Bán' : 'Điều Phối Xuất Kho', icon: ArrowUpFromLine, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
     { id: 'suppliers', name: 'Đối Tác Cung Ứng', icon: Truck, roles: ['ADMIN', 'MANAGER'] },

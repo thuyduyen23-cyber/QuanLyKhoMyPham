@@ -24,6 +24,7 @@ export default function CustomSelect({
 
   const [dropdownStyle, setDropdownStyle] = useState({
     top: 0,
+    bottom: 'auto',
     left: 0,
     width: 0,
     maxHeight: 280,
@@ -94,8 +95,8 @@ export default function CustomSelect({
     const spaceAbove = rect.top;
 
     // MẶC ĐỊNH MỞ XUỐNG DƯỚI (downward).
-    // Chỉ lật lên trên nếu khoảng trống phía dưới quá hẹp (< 140px) VÀ phía trên rộng hơn 220px
-    const openUpward = spaceBelow < 140 && spaceAbove > 220;
+    // Chỉ lật lên trên nếu khoảng trống phía dưới chật hẹp (< 240px) VÀ phía trên rộng hơn phía dưới
+    const openUpward = spaceBelow < 240 && spaceAbove > spaceBelow;
 
     // Chiều rộng dropdown tối thiểu bằng nút bấm và tối thiểu 280px để hiển thị rõ tên mỹ phẩm + SKU
     const targetWidth = Math.min(Math.max(rect.width, 280), viewportWidth - 24);
@@ -107,22 +108,25 @@ export default function CustomSelect({
     }
     if (left < 12) left = 12;
 
-    let top = 0;
+    let top = 'auto';
+    let bottom = 'auto';
     let maxHeight = 280;
 
     if (openUpward) {
-      // Khi mở lên trên: Giới hạn maxHeight sao cho đỉnh menu KHÔNG BAO GIỜ bị đẩy ra ngoài cạnh trên màn hình
-      maxHeight = Math.min(280, Math.max(140, spaceAbove - 24));
-      top = Math.max(16, rect.top - maxHeight - 6);
+      // Khi mở lên trên: Neo đáy menu ngay phía trên nút bấm (rect.top - 6)
+      // Dùng bottom để menu mở tự nhiên hướng lên trên, đỉnh menu không bao giờ vượt qua mép trên màn hình
+      bottom = Math.max(8, viewportHeight - rect.top + 6);
+      maxHeight = Math.min(280, Math.max(120, spaceAbove - 20));
     } else {
       // Khi mở xuống dưới: Bắt đầu ngay bên dưới nút bấm (rect.bottom + 6)
-      top = rect.bottom + 6;
-      maxHeight = Math.min(300, Math.max(140, spaceBelow - 20));
+      top = Math.max(8, rect.bottom + 6);
+      maxHeight = Math.min(280, Math.max(120, spaceBelow - 20));
     }
 
     setDropdownStyle({
-      top,
-      left,
+      top: top === 'auto' ? 'auto' : `${top}px`,
+      bottom: bottom === 'auto' ? 'auto' : `${bottom}px`,
+      left: `${left}px`,
       width: targetWidth,
       maxHeight,
       placement: openUpward ? 'top' : 'bottom',
@@ -205,8 +209,9 @@ export default function CustomSelect({
         ref={dropdownRef}
         style={{
           position: 'fixed',
-          top: `${dropdownStyle.top}px`,
-          left: `${dropdownStyle.left}px`,
+          top: dropdownStyle.top,
+          bottom: dropdownStyle.bottom,
+          left: dropdownStyle.left,
           width: `${dropdownStyle.width}px`,
           maxHeight: `${dropdownStyle.maxHeight}px`,
           zIndex: 99999,
@@ -214,9 +219,9 @@ export default function CustomSelect({
         className={`bg-white ${rounded} shadow-2xl shadow-slate-900/30 border border-[#BDEFD4] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-100 select-none`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Thanh tìm kiếm - Luôn cố định 100% ở trên cùng (shrink-0, bg-white), không bao giờ bị cuộn mất */}
+        {/* Thanh tìm kiếm - Luôn cố định 100% ở trên cùng (shrink-0, bg-white, sticky), không bao giờ bị cuộn mất */}
         {isSearchEnabled && (
-          <div className="p-2.5 border-b border-[#E2F5EA] bg-white shrink-0 relative">
+          <div className="p-2.5 border-b border-[#E2F5EA] bg-white shrink-0 relative sticky top-0 z-20">
             <Search className="w-3.5 h-3.5 text-[#248277] absolute left-5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
