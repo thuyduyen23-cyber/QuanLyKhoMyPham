@@ -20,6 +20,7 @@ public interface SupplierRepository extends JpaRepository<Supplier, Long> {
            WHERE LOWER(s.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
               OR s.phone LIKE CONCAT('%', :keyword, '%')
               OR LOWER(s.email) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              OR LOWER(s.address) LIKE LOWER(CONCAT('%', :keyword, '%'))
            """)
     Page<Supplier> search(@Param("keyword") String keyword, Pageable pageable);
     boolean existsByNameIgnoreCase(String name);

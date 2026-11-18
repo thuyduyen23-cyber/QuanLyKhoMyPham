@@ -41,16 +41,18 @@ public class ImportTicketController {
     // Lịch sử nhập kho. Ngày theo định dạng yyyy-MM-dd, ví dụ ?from=2026-11-01&to=2026-11-30
     @GetMapping
     public ResponseEntity<PageResponse<ImportTicketResponse>> search(
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) Long supplierId,
+            @RequestParam(required = false) Long branchId,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "receiptDate") String sortBy,
             @RequestParam(defaultValue = "desc") String direction) {
-        return ResponseEntity.ok(
-                importTicketService.search(from, to, supplierId, status, page, size, sortBy, direction));
+        return ResponseEntity.ok(importTicketService.search(keyword, from, to, supplierId, branchId,
+                status, page, size, sortBy, direction));
     }
 
     @GetMapping("/{id}")

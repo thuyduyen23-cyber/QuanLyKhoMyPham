@@ -29,10 +29,10 @@ public class Supplier {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 150)
+    @Column(nullable = false, length = 255)
     private String name;
 
-    @Column(length = 10)
+    @Column(length = 20)
     private String phone;
 
     @Column(length = 100)
