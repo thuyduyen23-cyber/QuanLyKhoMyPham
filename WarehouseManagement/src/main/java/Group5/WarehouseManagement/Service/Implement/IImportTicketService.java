@@ -23,6 +23,7 @@ public interface IImportTicketService {
     List<ImportTicketDetailResponse> getDetails(Long id);
     
     /** Lịch sử nhập kho: lọc theo khoảng ngày, nhà cung cấp, trạng thái; phân trang và sắp xếp. */
-    PageResponse<ImportTicketResponse> search(LocalDate from, LocalDate to, Long supplierId, String status,
-            int page, int size, String sortBy, String direction);
+    PageResponse<ImportTicketResponse> search(String keyword, LocalDate from, LocalDate to,
+        Long supplierId, Long branchId, String status,
+        int page, int size, String sortBy, String direction);
 }

@@ -37,7 +37,6 @@ public class ImportTicket {
     public enum ImportStatus {
         PENDING,
         COMPLETED,
-        CANCELLED
     }
 
     @Id
@@ -60,15 +59,15 @@ public class ImportTicket {
     @JoinColumn(name = "branch_id", nullable = false)
     private Branch branch; 
 
+    @Column(name = "status", nullable = false, length = 30)
     @Enumerated(EnumType.STRING)
-    @Column(name = "status",nullable = false, length = 50)
     @Builder.Default
     private ImportStatus status = ImportStatus.PENDING;
 
     @Column(name = "notes", length = 500)
     private String notes;
 
-    @Column(name = "total_amount", nullable = false, precision = 18, scale = 2)
+    @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal totalAmount = BigDecimal.ZERO;
 

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -35,10 +36,12 @@ public class ImportTicketDetailRequest {
     private BigDecimal unitPrice;
 
     // Thông tin lô (không bắt buộc). Nếu có ngày sản xuất / hạn dùng thì phải có mã lô.
+    @NotBlank(message = "Số lô không được để trống")
     @Size(max = 50, message = "Mã lô tối đa 50 ký tự")
     private String batchCode;
 
     private LocalDate manufactureDate;
 
+    @NotNull(message = "Hạn dùng không được để trống")
     private LocalDate expiryDate;
 }

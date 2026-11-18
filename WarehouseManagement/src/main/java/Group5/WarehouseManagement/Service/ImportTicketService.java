@@ -83,11 +83,9 @@ public class ImportTicketService implements IImportTicketService {
             }
 
             Batch batch = resolveBatch(product, line);
-            if (batch != null) {
-                int currentBatchQty = batch.getQuantity() != null ? batch.getQuantity() : 0;
-                batch.setQuantity(currentBatchQty + line.getQuantity());
-                batch = batchRepository.save(batch);
-            }
+            int currentBatchQty = batch.getQuantity() != null ? batch.getQuantity() : 0;
+            batch.setQuantity(currentBatchQty + line.getQuantity());
+            batch = batchRepository.save(batch);
 
             ImportTicketDetail detail = importTicketMapper.toDetailEntity(line, product, batch);
             ticket.addDetail(detail);
@@ -127,18 +125,23 @@ public class ImportTicketService implements IImportTicketService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<ImportTicketResponse> search(LocalDate from, LocalDate to, Long supplierId, String status,
+    public PageResponse<ImportTicketResponse> search(String keyword, LocalDate from, LocalDate to,
+            Long supplierId, Long branchId, String status,
             int page, int size, String sortBy, String direction) {
         if (from != null && to != null && from.isAfter(to)) {
             throw new BadRequestException("Ngày bắt đầu không được sau ngày kết thúc");
         }
         LocalDateTime fromTime = (from != null ? from : MIN_DATE).atStartOfDay();
-        // 'to' tính hết ngày đó nên lấy mốc đầu ngày hôm sau (loại trừ)
         LocalDateTime toTime = (to != null ? to : MAX_DATE).plusDays(1).atStartOfDay();
 
+        String kw = keyword == null ? "" : keyword.trim();
+        if (kw.startsWith("#")) {
+            kw = kw.substring(1);
+        }
+
         Pageable pageable = buildPageable(page, size, sortBy, direction);
-        Page<ImportTicket> result = importTicketRepository.search(fromTime, toTime, supplierId,
-                parseStatus(status), pageable);
+        Page<ImportTicket> result = importTicketRepository.search(fromTime, toTime, supplierId, branchId,
+                parseStatus(status), kw, pageable);
         return PageResponse.from(result.map(importTicketMapper::toSummary));
     }
 
@@ -146,22 +149,15 @@ public class ImportTicketService implements IImportTicketService {
      * Tìm lô theo (sản phẩm, mã lô); chưa có thì tạo mới. Không nhập mã lô thì dòng hàng không gắn lô.
      */
     private Batch resolveBatch(Product product, ImportTicketDetailRequest line) {
-        String code = line.getBatchCode() == null ? "" : line.getBatchCode().trim();
+        String code = line.getBatchCode().trim().toUpperCase();
         LocalDate manufacture = line.getManufactureDate();
         LocalDate expiry = line.getExpiryDate();
 
-        if (code.isEmpty()) {
-            if (manufacture != null || expiry != null) {
-                throw new BadRequestException("Sản phẩm '" + product.getProductName()
-                        + "' có ngày sản xuất/hạn dùng thì phải nhập mã lô");
-            }
-            return null;
-        }
-        if (manufacture != null && expiry != null && !expiry.isAfter(manufacture)) {
+        if (manufacture != null && !expiry.isAfter(manufacture)) {
             throw new BadRequestException("Lô '" + code + "': hạn dùng phải sau ngày sản xuất");
         }
-        if (expiry != null && expiry.isBefore(LocalDate.now())) {
-            throw new BadRequestException("Lô '" + code + "' đã hết hạn, không thể nhập kho");
+        if (!expiry.isAfter(LocalDate.now())) {
+            throw new BadRequestException("Lô '" + code + "' đã hết hạn hoặc hết hạn hôm nay, không thể nhập kho");
         }
 
         Optional<Batch> existing = batchRepository.findByProductAndBatchCode(product, code);
@@ -174,9 +170,6 @@ public class ImportTicketService implements IImportTicketService {
             if (batch.getManufactureDate() == null && manufacture != null) {
                 batch.setManufactureDate(manufacture);
             }
-            if (batch.getExpiryDate() == null && expiry != null) {
-                batch.setExpiryDate(expiry);
-            }
             return batch;
         }
         return batchRepository.save(Batch.builder()
@@ -184,6 +177,7 @@ public class ImportTicketService implements IImportTicketService {
                 .batchCode(code)
                 .manufactureDate(manufacture)
                 .expiryDate(expiry)
+                .quantity(0)
                 .build());
     }
 
@@ -199,7 +193,7 @@ public class ImportTicketService implements IImportTicketService {
         try {
             return ImportStatus.valueOf(status.trim().toUpperCase());
         } catch (IllegalArgumentException ex) {
-            throw new BadRequestException("Trạng thái không hợp lệ. Chỉ hỗ trợ: PENDING, COMPLETED, CANCELLED");
+            throw new BadRequestException("Trạng thái không hợp lệ. Chỉ hỗ trợ: PENDING, COMPLETED");
         }
     }
 

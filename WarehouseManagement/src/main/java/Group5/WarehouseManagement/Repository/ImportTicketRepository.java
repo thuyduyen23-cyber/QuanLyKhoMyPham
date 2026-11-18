@@ -19,6 +19,27 @@ public interface ImportTicketRepository extends JpaRepository<ImportTicket, Long
     @EntityGraph(attributePaths = {"supplier", "employee", "branch", "details", "details.product"})
     Optional<ImportTicket> findWithDetailsByReceiptId(Long receiptId);
 
+    @EntityGraph(attributePaths = {"supplier", "employee", "branch"})
+    @Query("""
+          SELECT t FROM ImportTicket t
+          WHERE t.receiptDate >= :from AND t.receiptDate < :to
+            AND (:supplierId IS NULL OR t.supplier.id = :supplierId)
+            AND (:branchId IS NULL OR t.branch.branchId = :branchId)
+            AND (:status IS NULL OR t.status = :status)
+            AND (:keyword = ''
+                  OR CAST(t.receiptId AS string) LIKE CONCAT('%', :keyword, '%')
+                  OR LOWER(t.supplier.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  OR LOWER(t.employee.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  OR LOWER(COALESCE(t.notes, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+          """)
+    Page<ImportTicket> search(@Param("from") LocalDateTime from,
+                          @Param("to") LocalDateTime to,
+                          @Param("supplierId") Long supplierId,
+                          @Param("branchId") Long branchId,
+                          @Param("status") ImportTicket.ImportStatus status,
+                          @Param("keyword") String keyword,
+                          Pageable pageable);
+
     Page<ImportTicket> findByReceiptDateBetween(LocalDateTime from, LocalDateTime to, Pageable pageable);
     Page<ImportTicket> findBySupplierId(Long supplierId, Pageable pageable);
     boolean existsBySupplierId(Long supplierId); // có phiếu nhập không cho xóa NCC
