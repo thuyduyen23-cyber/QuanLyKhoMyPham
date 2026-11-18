@@ -95,8 +95,8 @@ export default function CustomSelect({
     const spaceAbove = rect.top;
 
     // MẶC ĐỊNH MỞ XUỐNG DƯỚI (downward).
-    // Chỉ lật lên trên nếu khoảng trống phía dưới chật hẹp (< 240px) VÀ phía trên rộng hơn phía dưới
-    const openUpward = spaceBelow < 240 && spaceAbove > spaceBelow;
+    // Chỉ lật lên trên nếu khoảng trống phía dưới chật hẹp (< 220px) VÀ phía trên rộng hơn phía dưới
+    const openUpward = spaceBelow < 220 && spaceAbove > spaceBelow;
 
     // Chiều rộng dropdown tối thiểu bằng nút bấm và tối thiểu 280px để hiển thị rõ tên mỹ phẩm + SKU
     const targetWidth = Math.min(Math.max(rect.width, 280), viewportWidth - 24);
@@ -108,24 +108,27 @@ export default function CustomSelect({
     }
     if (left < 12) left = 12;
 
-    let top = 'auto';
-    let bottom = 'auto';
+    let top = 0;
     let maxHeight = 280;
 
     if (openUpward) {
-      // Khi mở lên trên: Neo đáy menu ngay phía trên nút bấm (rect.top - 6)
-      // Dùng bottom để menu mở tự nhiên hướng lên trên, đỉnh menu không bao giờ vượt qua mép trên màn hình
-      bottom = Math.max(8, viewportHeight - rect.top + 6);
-      maxHeight = Math.min(280, Math.max(120, spaceAbove - 20));
+      maxHeight = Math.min(280, Math.max(140, spaceAbove - 20));
+      top = rect.top - maxHeight - 6;
+      if (top < 12) {
+        top = 12;
+        maxHeight = Math.max(120, rect.top - 18);
+      }
     } else {
-      // Khi mở xuống dưới: Bắt đầu ngay bên dưới nút bấm (rect.bottom + 6)
-      top = Math.max(8, rect.bottom + 6);
-      maxHeight = Math.min(280, Math.max(120, spaceBelow - 20));
+      maxHeight = Math.min(280, Math.max(140, spaceBelow - 20));
+      top = rect.bottom + 6;
+      if (top + maxHeight > viewportHeight - 12) {
+        maxHeight = Math.max(120, viewportHeight - top - 12);
+      }
     }
 
     setDropdownStyle({
-      top: top === 'auto' ? 'auto' : `${top}px`,
-      bottom: bottom === 'auto' ? 'auto' : `${bottom}px`,
+      top: `${top}px`,
+      bottom: 'auto',
       left: `${left}px`,
       width: targetWidth,
       maxHeight,

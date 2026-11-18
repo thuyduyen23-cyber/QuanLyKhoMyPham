@@ -29,6 +29,9 @@ public class Supplier {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "supplier_code", length = 30)
+    private String supplierCode;
+
     @Column(nullable = false, length = 150)
     private String name;
 

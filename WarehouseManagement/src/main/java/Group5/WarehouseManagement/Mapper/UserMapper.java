@@ -14,6 +14,7 @@ public class UserMapper {
     public User toEntity(UserCreateRequest req, Branch branch) {
         return User.builder()
                 .username(req.getUsername().trim())
+                .staffCode(req.getStaffCode() != null ? req.getStaffCode().trim() : null)
                 .fullName(req.getFullName().trim())
                 .position(req.getPosition())
                 .phoneNumber(req.getPhoneNumber())
@@ -24,6 +25,7 @@ public class UserMapper {
     }
 
     public void updateEntity(User user, UserUpdateRequest req, Branch branch) {
+        if (req.getStaffCode() != null) user.setStaffCode(req.getStaffCode().trim());
         user.setFullName(req.getFullName().trim());
         user.setPosition(req.getPosition());
         user.setPhoneNumber(req.getPhoneNumber());
@@ -37,6 +39,7 @@ public class UserMapper {
         return UserResponse.builder()
                 .userId(user.getUserId())
                 .username(user.getUsername())
+                .staffCode(user.getStaffCode())
                 .fullName(user.getFullName())
                 .position(user.getPosition())
                 .role(user.getRole())

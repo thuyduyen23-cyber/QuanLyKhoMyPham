@@ -15,6 +15,9 @@ import lombok.Setter;
 @Builder
 public class CategoryRequest {
 
+    @Size(max = 30, message = "Mã danh mục tối đa 30 ký tự")
+    private String categoryCode;
+
     @NotBlank(message = "Tên danh mục không được để trống")
     @Size(max = 100, message = "Tên danh mục tối đa 100 ký tự")
     private String categoryName;

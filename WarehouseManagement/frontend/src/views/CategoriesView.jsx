@@ -31,7 +31,7 @@ export default function CategoriesView({ onNavigateToProducts }) {
   // Modal State (Create & Edit Category)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
-  const [formData, setFormData] = useState({ categoryName: '', description: '' });
+  const [formData, setFormData] = useState({ categoryCode: '', categoryName: '', description: '' });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -57,7 +57,7 @@ export default function CategoriesView({ onNavigateToProducts }) {
 
   const openCreateModal = () => {
     setEditingCategory(null);
-    setFormData({ categoryName: '', description: '' });
+    setFormData({ categoryCode: '', categoryName: '', description: '' });
     setErrorMsg('');
     setIsModalOpen(true);
   };
@@ -65,7 +65,11 @@ export default function CategoriesView({ onNavigateToProducts }) {
   const openEditModal = (c, e) => {
     if (e) e.stopPropagation();
     setEditingCategory(c);
-    setFormData({ categoryName: c.categoryName, description: c.description || '' });
+    setFormData({
+      categoryCode: c.categoryCode || '',
+      categoryName: c.categoryName,
+      description: c.description || ''
+    });
     setErrorMsg('');
     setIsModalOpen(true);
   };
@@ -75,13 +79,19 @@ export default function CategoriesView({ onNavigateToProducts }) {
     setSaving(true);
     setErrorMsg('');
     try {
+      const payload = {
+        ...formData,
+        categoryCode: formData.categoryCode ? formData.categoryCode.trim().toUpperCase() : null,
+        categoryName: formData.categoryName.trim(),
+        description: formData.description.trim()
+      };
       if (editingCategory) {
-        await warehouseService.updateCategory(editingCategory.categoryId, formData);
+        await warehouseService.updateCategory(editingCategory.categoryId, payload);
         if (selectedCategory?.categoryId === editingCategory.categoryId) {
-          setSelectedCategory({ ...selectedCategory, ...formData });
+          setSelectedCategory({ ...selectedCategory, ...payload });
         }
       } else {
-        await warehouseService.createCategory(formData);
+        await warehouseService.createCategory(payload);
       }
       setIsModalOpen(false);
       await loadData();
@@ -175,6 +185,11 @@ export default function CategoriesView({ onNavigateToProducts }) {
               <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/90 border border-[#78C6A3]/60 rounded-full text-[11px] font-bold text-[#036666] shadow-xs">
                 <Folder className="w-3.5 h-3.5 text-[#248277]" />
                 <span>PHÂN LOẠI NGÀNH HÀNG #{selectedCategory.categoryId}</span>
+                {selectedCategory.categoryCode && (
+                  <span className="font-mono text-[#036666] bg-[#E8F8F0] px-1.5 py-0.2 rounded border border-[#BDEFD4]">
+                    MÃ: {selectedCategory.categoryCode}
+                  </span>
+                )}
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-[#036666] tracking-tight flex items-center gap-3">
                 <span>{selectedCategory.categoryName}</span>
@@ -448,9 +463,16 @@ export default function CategoriesView({ onNavigateToProducts }) {
                         <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-forest-100 to-forest-50 text-forest-800 border border-forest-200/60 flex items-center justify-center font-bold text-sm shadow-sm group-hover:scale-110 transition-transform">
                           <Folder className="w-5 h-5 text-forest-700" />
                         </div>
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-forest-50 text-forest-900 border border-forest-200">
-                          {count} sản phẩm
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {c.categoryCode && (
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              {c.categoryCode}
+                            </span>
+                          )}
+                          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-forest-50 text-forest-900 border border-forest-200">
+                            {count} sản phẩm
+                          </span>
+                        </div>
                       </div>
 
                       <h3 className="font-bold text-slate-900 text-sm group-hover:text-forest-700 transition-colors flex items-center justify-between">
@@ -508,18 +530,33 @@ export default function CategoriesView({ onNavigateToProducts }) {
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Tên danh mục phân loại <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.categoryName}
-              onChange={(e) => setFormData({ ...formData, categoryName: e.target.value })}
-              placeholder="VD: Chăm sóc da mặt (Skincare), Trang điểm môi..."
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Mã Danh Mục
+              </label>
+              <input
+                type="text"
+                value={formData.categoryCode}
+                onChange={(e) => setFormData({ ...formData, categoryCode: e.target.value.toUpperCase() })}
+                placeholder="VD: DM-SKIN"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold uppercase focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Tên danh mục phân loại <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.categoryName}
+                onChange={(e) => setFormData({ ...formData, categoryName: e.target.value })}
+                placeholder="VD: Chăm sóc da mặt (Skincare), Trang điểm môi..."
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
+              />
+            </div>
           </div>
 
           <div>

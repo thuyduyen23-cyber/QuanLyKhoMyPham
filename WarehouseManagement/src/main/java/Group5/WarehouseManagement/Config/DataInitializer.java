@@ -40,18 +40,21 @@ public class DataInitializer {
             Branch hcmBranch = null;
             if (branchRepo.count() == 0) {
                 mainBranch = branchRepo.save(Branch.builder()
+                        .branchCode("CN-HN-01")
                         .branchName("Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm")
                         .address("Số 124 Hoàng Hoa Thám, Ba Đình, Hà Nội")
                         .phoneNumber("02438889999")
                         .isActive(true)
                         .build());
                 hcmBranch = branchRepo.save(Branch.builder()
+                        .branchCode("CN-HCM-02")
                         .branchName("Kho Chi Nhánh TP. Hồ Chí Minh")
                         .address("Số 456 Nguyễn Thị Minh Khai, Quận 3, TP.HCM")
                         .phoneNumber("02837778888")
                         .isActive(true)
                         .build());
                 branchRepo.save(Branch.builder()
+                        .branchCode("CN-DN-03")
                         .branchName("Kho Trung Chuyển Đà Nẵng")
                         .address("Số 88 Nguyễn Văn Linh, Hải Châu, Đà Nẵng")
                         .phoneNumber("02363556677")
@@ -63,23 +66,23 @@ public class DataInitializer {
                 hcmBranch = list.size() > 1 ? list.get(1) : mainBranch;
             }
 
-            initOrUpdateUser(userRepo, encoder, "thuyduyen", "thuyduyen123",
+            initOrUpdateUser(userRepo, encoder, "thuyduyen", "thuyduyen123", "NV-ADMIN-01",
                     "Nguyễn Thị Thùy Duyên", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
                     "0903123402", "079199012302", "thuyduyen.nguyen@cosmetic.vn", mainBranch);
-            initOrUpdateUser(userRepo, encoder, "admin", "admin123",
+            initOrUpdateUser(userRepo, encoder, "admin", "admin123", "NV-ADMIN-00",
                     "Admin", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
                     "0901234567", "001095012345", "admin@cosmetic.vn", mainBranch);
 
           
-            initOrUpdateUser(userRepo, encoder, "tiendat", "tiendat123",
+            initOrUpdateUser(userRepo, encoder, "tiendat", "tiendat123", "NV-MGR-01",
                     "Nguyễn Quốc Tiến Đạt", "Trưởng Quản lý Vận hành Kho", "MANAGER",
                     "0903123401", "001098012301", "tiendat.nguyen@cosmetic.vn", mainBranch);
         
 
-            initOrUpdateUser(userRepo, encoder, "thanhthao", "thanhthao123",
+            initOrUpdateUser(userRepo, encoder, "thanhthao", "thanhthao123", "NV-STAFF-01",
                     "Nguyễn Thị Thanh Thảo", "Chuyên viên Điều phối & Kiểm kê Kho", "STAFF",
                     "0903123403", "001202012303", "thanhthao.nguyen@cosmetic.vn", mainBranch);
-            initOrUpdateUser(userRepo, encoder, "maiphuong", "maiphuong123",
+            initOrUpdateUser(userRepo, encoder, "maiphuong", "maiphuong123", "NV-STAFF-02",
                     "Đỗ Nguyễn Mai Phương", "Chuyên viên Nghiệp vụ Xuất Nhập Kho", "STAFF",
                     "0903123404", "079201012304", "maiphuong.do@cosmetic.vn", hcmBranch != null ? hcmBranch : mainBranch);
 
@@ -92,22 +95,27 @@ public class DataInitializer {
 
             if (categoryRepo.count() == 0) {
                 skincare = categoryRepo.save(Category.builder()
+                        .categoryCode("DM-SKIN")
                         .categoryName("Chăm sóc da mặt (Skincare)")
                         .description("Serum, toner, kem dưỡng ẩm, kem chống nắng, nước tẩy trang")
                         .build());
                 makeup = categoryRepo.save(Category.builder()
+                        .categoryCode("DM-MAKEUP")
                         .categoryName("Trang điểm (Makeup)")
                         .description("Son môi, kem nền, phấn phủ, mascara, kẻ mắt")
                         .build());
                 haircare = categoryRepo.save(Category.builder()
+                        .categoryCode("DM-HAIR")
                         .categoryName("Chăm sóc tóc (Haircare)")
                         .description("Dầu gội, dầu xả, serum dưỡng tóc, xịt bưởi kích mọc tóc")
                         .build());
                 perfume = categoryRepo.save(Category.builder()
+                        .categoryCode("DM-PERFUME")
                         .categoryName("Nước hoa & Hương thơm (Fragrance)")
                         .description("Nước hoa EDP, EDT cao cấp, body mist")
                         .build());
                 bodycare = categoryRepo.save(Category.builder()
+                        .categoryCode("DM-BODY")
                         .categoryName("Chăm sóc cơ thể (Body Care)")
                         .description("Sữa tắm, dưỡng thể, tẩy tế bào chết body")
                         .build());
@@ -123,24 +131,28 @@ public class DataInitializer {
             // 4. Nhà cung cấp mỹ phẩm
             if (supplierRepo.count() == 0) {
                 supplierRepo.save(Supplier.builder()
+                        .supplierCode("NCC-LOREAL")
                         .name("L'Oréal Việt Nam - Phân phối chính hãng")
                         .phone("02839111888")
                         .email("contact@loreal.vn")
                         .address("Tòa nhà Vincom Center, Quận 1, TP.HCM")
                         .build());
                 supplierRepo.save(Supplier.builder()
+                        .supplierCode("NCC-SHISEIDO")
                         .name("Tập đoàn Mỹ phẩm Shiseido Việt Nam")
                         .phone("02838299888")
                         .email("supply@shiseido.com.vn")
                         .address("Tầng 27, Bitexco Financial Tower, TP.HCM")
                         .build());
                 supplierRepo.save(Supplier.builder()
+                        .supplierCode("NCC-AMORE")
                         .name("AmorePacific Vietnam (Innisfree, Sulwhasoo, Laneige)")
                         .phone("02838247777")
                         .email("orders@amorepacific.vn")
                         .address("Tòa nhà Mplaza Saigon, Quận 1, TP.HCM")
                         .build());
                 supplierRepo.save(Supplier.builder()
+                        .supplierCode("NCC-COCOON")
                         .name("Công ty Cổ phần Mỹ phẩm Thuần chay Cocoon Việt Nam")
                         .phone("02838383838")
                         .email("info@cocoonvietnam.com")
@@ -270,7 +282,7 @@ public class DataInitializer {
     }
 
     private void initOrUpdateUser(UserRepository userRepo, PasswordEncoder encoder,
-                                  String username, String rawPassword, String fullName,
+                                  String username, String rawPassword, String staffCode, String fullName,
                                   String position, String role, String phone,
                                   String citizenId, String email, Branch branch) {
         User user = userRepo.findByUsername(username).orElse(null);
@@ -278,6 +290,7 @@ public class DataInitializer {
             user = User.builder()
                     .username(username)
                     .password(encoder.encode(rawPassword))
+                    .staffCode(staffCode)
                     .fullName(fullName)
                     .position(position)
                     .role(role)
@@ -287,6 +300,7 @@ public class DataInitializer {
                     .branch(branch)
                     .build();
         } else {
+            user.setStaffCode(staffCode);
             user.setFullName(fullName);
             user.setPosition(position);
             user.setRole(role);

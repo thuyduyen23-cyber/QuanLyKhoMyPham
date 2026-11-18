@@ -45,6 +45,7 @@ public class CategoryService implements ICategoryService {
         }
 
         Category category = Category.builder()
+                .categoryCode(request.getCategoryCode() != null ? request.getCategoryCode().trim() : null)
                 .categoryName(request.getCategoryName().trim())
                 .description(request.getDescription())
                 .build();
@@ -63,6 +64,9 @@ public class CategoryService implements ICategoryService {
             throw new DuplicateResourceException("Tên danh mục '" + request.getCategoryName() + "' đã tồn tại");
         }
 
+        if (request.getCategoryCode() != null) {
+            category.setCategoryCode(request.getCategoryCode().trim());
+        }
         category.setCategoryName(request.getCategoryName().trim());
         category.setDescription(request.getDescription());
 
@@ -81,6 +85,7 @@ public class CategoryService implements ICategoryService {
         long count = productRepository.findByCategoryCategoryId(c.getCategoryId()).size();
         return CategoryResponse.builder()
                 .categoryId(c.getCategoryId())
+                .categoryCode(c.getCategoryCode())
                 .categoryName(c.getCategoryName())
                 .description(c.getDescription())
                 .productCount(count)

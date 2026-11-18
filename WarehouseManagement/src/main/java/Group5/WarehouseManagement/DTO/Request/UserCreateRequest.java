@@ -20,6 +20,9 @@ public class UserCreateRequest {
     @Pattern(regexp = "^[a-zA-Z][a-zA-Z0-9._]{3,29}$", message = "Tên đăng nhập từ 4-30 ký tự, bắt đầu bằng chữ cái, chỉ gồm chữ, số, dấu chấm (.) hoặc gạch dưới (_)")
     private String username;
 
+    @Size(max = 30, message = "Mã nhân viên tối đa 30 ký tự")
+    private String staffCode;
+
     @NotBlank(message = "Mật khẩu không được để trống")
     @Size(min = 8, max = 100, message = "Mật khẩu từ 8 đến 100 ký tự")
     @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#._-])[A-Za-z\\d@$!%*?&#._-]{8,100}$",

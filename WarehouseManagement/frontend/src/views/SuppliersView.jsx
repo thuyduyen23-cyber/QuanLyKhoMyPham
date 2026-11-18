@@ -29,7 +29,7 @@ export default function SuppliersView() {
   // Modal State (Add & Edit)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
-  const [formData, setFormData] = useState({ name: '', phone: '', email: '', address: '' });
+  const [formData, setFormData] = useState({ supplierCode: '', name: '', phone: '', email: '', address: '' });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -58,7 +58,7 @@ export default function SuppliersView() {
 
   const openCreateModal = () => {
     setEditingSupplier(null);
-    setFormData({ name: '', phone: '', email: '', address: '' });
+    setFormData({ supplierCode: '', name: '', phone: '', email: '', address: '' });
     setErrorMsg('');
     setIsModalOpen(true);
   };
@@ -66,6 +66,7 @@ export default function SuppliersView() {
   const openEditModal = (s) => {
     setEditingSupplier(s);
     setFormData({
+      supplierCode: s.supplierCode || '',
       name: s.name || '',
       phone: s.phone || '',
       email: s.email || '',
@@ -120,6 +121,7 @@ export default function SuppliersView() {
     setErrorMsg('');
     try {
       const cleanPayload = {
+        supplierCode: formData.supplierCode ? formData.supplierCode.trim().toUpperCase() : null,
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         email: formData.email.trim().toLowerCase(),
@@ -159,6 +161,7 @@ export default function SuppliersView() {
       const kw = keyword.toLowerCase().trim();
       return (
         !kw ||
+        s.supplierCode?.toLowerCase().includes(kw) ||
         s.name?.toLowerCase().includes(kw) ||
         (s.phone && s.phone.includes(kw)) ||
         (s.email && s.email.toLowerCase().includes(kw)) ||
@@ -258,9 +261,16 @@ export default function SuppliersView() {
                     </div>
                     <div>
                       <h3 className="font-bold text-slate-900 text-sm leading-snug">{s.name}</h3>
-                      <span className="text-[10px] text-slate-400 font-mono bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
-                        Mã NCC: #{s.id}
-                      </span>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        {s.supplierCode && (
+                          <span className="text-[10px] text-emerald-800 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                            MNCC: {s.supplierCode}
+                          </span>
+                        )}
+                        <span className="text-[10px] text-slate-400 font-mono bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
+                          ID: #{s.id}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -328,18 +338,33 @@ export default function SuppliersView() {
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Tên công ty / Nhà phân phối <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="VD: Tập đoàn Mỹ phẩm Shiseido Việt Nam"
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Mã NCC (MNCC)
+              </label>
+              <input
+                type="text"
+                value={formData.supplierCode}
+                onChange={(e) => setFormData({ ...formData, supplierCode: e.target.value.toUpperCase() })}
+                placeholder="VD: NCC-LOREAL"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold uppercase focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Tên công ty / Nhà phân phối <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="VD: Tập đoàn Mỹ phẩm Shiseido Việt Nam"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

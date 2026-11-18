@@ -11,6 +11,7 @@ export default function BranchesView() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState(null);
   const [formData, setFormData] = useState({
+    branchCode: '',
     branchName: '',
     address: '',
     phoneNumber: '',
@@ -39,6 +40,7 @@ export default function BranchesView() {
   const openEditModal = (b) => {
     setEditingBranch(b);
     setFormData({
+      branchCode: b.branchCode || '',
       branchName: b.branchName,
       address: b.address || '',
       phoneNumber: b.phoneNumber || '',
@@ -52,6 +54,7 @@ export default function BranchesView() {
   const openCreateModal = () => {
     setEditingBranch(null);
     setFormData({
+      branchCode: '',
       branchName: '',
       address: '',
       phoneNumber: '',
@@ -108,6 +111,7 @@ export default function BranchesView() {
     try {
       const cleanPayload = {
         ...formData,
+        branchCode: formData.branchCode ? formData.branchCode.trim().toUpperCase() : null,
         branchName: formData.branchName.trim(),
         address: formData.address.trim(),
         phoneNumber: formData.phoneNumber.trim(),
@@ -193,7 +197,14 @@ export default function BranchesView() {
                 </div>
 
                 <h3 className="font-bold text-slate-900 text-sm leading-snug">{b.branchName}</h3>
-                <span className="text-[10px] text-slate-400 font-mono">ID Kho: #{b.branchId}</span>
+                <div className="flex items-center gap-2 mt-1">
+                  {b.branchCode && (
+                    <span className="text-[10px] text-[#036666] font-mono font-bold bg-[#E8F8F0] px-2 py-0.5 rounded border border-[#BDEFD4]">
+                      Mã: {b.branchCode}
+                    </span>
+                  )}
+                  <span className="text-[10px] text-slate-400 font-mono">ID Kho: #{b.branchId}</span>
+                </div>
 
                 <div className="space-y-2 text-xs text-slate-600 mt-4">
                   <div className="flex items-start gap-2">
@@ -242,16 +253,29 @@ export default function BranchesView() {
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Tên Kho / Chi Nhánh *</label>
-            <input
-              type="text"
-              required
-              value={formData.branchName}
-              onChange={(e) => setFormData({ ...formData, branchName: e.target.value })}
-              placeholder="VD: Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm"
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-semibold"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Mã Chi Nhánh</label>
+              <input
+                type="text"
+                value={formData.branchCode}
+                onChange={(e) => setFormData({ ...formData, branchCode: e.target.value.toUpperCase() })}
+                placeholder="VD: CN-HN-01"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold uppercase focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">Tên Kho / Chi Nhánh *</label>
+              <input
+                type="text"
+                required
+                value={formData.branchName}
+                onChange={(e) => setFormData({ ...formData, branchName: e.target.value })}
+                placeholder="VD: Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-semibold"
+              />
+            </div>
           </div>
 
           <div>

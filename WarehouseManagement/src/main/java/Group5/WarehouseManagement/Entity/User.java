@@ -29,6 +29,9 @@ public class User {
     @Column(name = "username", unique = true, nullable = false)
     private String username;
 
+    @Column(name = "staff_code", length = 30)
+    private String staffCode;
+
     @Column(name = "password", nullable = false)
     private String password;
 

@@ -16,6 +16,9 @@ import lombok.Setter;
 @Builder
 public class SupplierRequest {
 
+    @Size(max = 30, message = "Mã nhà cung cấp tối đa 30 ký tự")
+    private String supplierCode;
+
     @NotBlank(message = "Tên nhà cung cấp không được để trống")
     @Size(max = 250, message = "Tên nhà cung cấp tối đa 250 ký tự")
     private String name;

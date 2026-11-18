@@ -19,6 +19,9 @@ public class UserUpdateRequest {
             message = "Mật khẩu mới tối thiểu 8 ký tự, bao gồm ít nhất 1 chữ hoa, 1 chữ thường, 1 số và 1 ký tự đặc biệt (@$!%*?&#._-)")
     private String password;
 
+    @Size(max = 30, message = "Mã nhân viên tối đa 30 ký tự")
+    private String staffCode;
+
     @NotBlank(message = "Họ và tên không được để trống")
     @Size(min = 3, max = 50, message = "Họ và tên từ 3 đến 50 ký tự")
     @Pattern(regexp = "^[a-zA-ZÀ-ỹ\\s]{3,50}$", message = "Họ và tên chỉ được chứa chữ cái và khoảng trắng")
