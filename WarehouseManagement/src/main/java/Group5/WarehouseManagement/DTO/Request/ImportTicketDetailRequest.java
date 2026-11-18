@@ -4,18 +4,24 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.PastOrPresent;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Một dòng hàng trong phiếu nhập. */
+/**
+ * Một dòng hàng trong phiếu nhập.
+ * Một lô = cùng sản phẩm + cùng ngày sản xuất + cùng hạn dùng.
+ * Mã lô KHÔNG nhập tay: hệ thống tự sinh từ SKU + NSX + HSD (xem BatchCodeGenerator).
+ * Cùng sản phẩm nhưng khác NSX/HSD thì tự thành lô khác, ghi ở dòng khác.
+ * Bắt buộc: hạn dùng. Ngày sản xuất không bắt buộc.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -28,18 +34,15 @@ public class ImportTicketDetailRequest {
 
     @NotNull(message = "Số lượng nhập không được để trống")
     @Min(value = 1, message = "Số lượng nhập phải lớn hơn 0")
+    @Max(value = 1_000_000, message = "Số lượng nhập mỗi dòng tối đa 1.000.000")
     private Integer quantity;
 
     @NotNull(message = "Đơn giá nhập không được để trống")
-    @DecimalMin(value = "0.0", message = "Đơn giá nhập không được âm")
+    @DecimalMin(value = "0.0", inclusive = false, message = "Đơn giá nhập phải lớn hơn 0")
     @Digits(integer = 13, fraction = 2, message = "Đơn giá nhập tối đa 13 chữ số nguyên và 2 chữ số thập phân")
     private BigDecimal unitPrice;
 
-    // Thông tin lô (không bắt buộc). Nếu có ngày sản xuất / hạn dùng thì phải có mã lô.
-    @NotBlank(message = "Số lô không được để trống")
-    @Size(max = 50, message = "Mã lô tối đa 50 ký tự")
-    private String batchCode;
-
+    @PastOrPresent(message = "Ngày sản xuất không được ở tương lai")
     private LocalDate manufactureDate;
 
     @NotNull(message = "Hạn dùng không được để trống")
