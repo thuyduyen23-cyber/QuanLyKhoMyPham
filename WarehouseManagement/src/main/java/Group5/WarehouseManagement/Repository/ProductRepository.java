@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 
 import Group5.WarehouseManagement.Entity.Product;
 
@@ -41,4 +43,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     java.math.BigDecimal sumTotalInventoryValue();
 
     List<Product> findByCategoryCategoryId(Long categoryId);
+
+    //td them 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Product p WHERE p.productId = :id")
+    Optional<Product> findByIdForUpdate(@Param("id") Long id);
 }

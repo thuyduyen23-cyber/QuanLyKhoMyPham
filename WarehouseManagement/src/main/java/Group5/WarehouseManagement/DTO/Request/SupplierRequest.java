@@ -20,13 +20,15 @@ public class SupplierRequest {
     private String supplierCode;
 
     @NotBlank(message = "Tên nhà cung cấp không được để trống")
-    @Size(max = 250, message = "Tên nhà cung cấp tối đa 250 ký tự")
+    @Size(max = 255, message = "Tên nhà cung cấp tối đa 255 ký tự")
     private String name;
 
-    @Pattern(regexp = "^$|^0[0-9]{9,10}$", message = "Số điện thoại phải bắt đầu bằng số 0 và gồm 10 đến 11 chữ số")
+    @NotBlank(message = "Số điện thoại không được để trống")
+    @Pattern(regexp = "^0\\d{9,10}$", message = "Số điện thoại gồm 10 hoặc 11 chữ số, bắt đầu bằng 0")
     private String phone;
 
-    @Pattern(regexp = "^$|^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", message = "Email phải chứa ký tự @ và đúng định dạng (Ví dụ: contact@ncc.vn hoặc ncc@gmail.com)")
+    @NotBlank(message = "Email không được để trống")
+    @Pattern(regexp = "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", message = "Email không đúng định dạng")
     @Size(max = 100, message = "Email tối đa 100 ký tự")
     private String email;
 

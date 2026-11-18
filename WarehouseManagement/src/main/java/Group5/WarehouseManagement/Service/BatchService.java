@@ -12,6 +12,7 @@ import Group5.WarehouseManagement.DTO.Request.BatchRequest;
 import Group5.WarehouseManagement.DTO.Response.BatchResponse;
 import Group5.WarehouseManagement.Entity.Batch;
 import Group5.WarehouseManagement.Entity.Product;
+import Group5.WarehouseManagement.Exception.BadRequestException;
 import Group5.WarehouseManagement.Exception.DuplicateResourceException;
 import Group5.WarehouseManagement.Exception.ResourceNotFoundException;
 import Group5.WarehouseManagement.Repository.BatchRepository;
@@ -25,6 +26,7 @@ public class BatchService implements IBatchService {
 
     private final BatchRepository batchRepository;
     private final ProductRepository productRepository;
+    private final BatchCodeGenerator batchCodeGenerator;
 
     @Override
     public List<BatchResponse> getAllBatches() {
@@ -65,15 +67,24 @@ public class BatchService implements IBatchService {
         Product product = productRepository.findById(request.getProductId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm id = " + request.getProductId()));
 
-        if (batchRepository.existsByProductAndBatchCode(product, request.getBatchCode())) {
-            throw new DuplicateResourceException("Lô '" + request.getBatchCode() + "' đã tồn tại cho sản phẩm này");
+        LocalDate manufacture = request.getManufactureDate();
+        LocalDate expiry = request.getExpiryDate();
+        if (manufacture != null && !expiry.isAfter(manufacture)) {
+            throw new BadRequestException("Hạn dùng phải sau ngày sản xuất");
+        }
+
+        // Mã lô tự sinh từ SKU + NSX + HSD; cùng sản phẩm, cùng NSX, cùng HSD thì là cùng một lô
+        String code = batchCodeGenerator.generate(product, manufacture, expiry);
+        if (batchRepository.existsByProductAndBatchCode(product, code)) {
+            throw new DuplicateResourceException(
+                    "Lô '" + code + "' đã tồn tại (cùng sản phẩm, ngày sản xuất và hạn dùng)");
         }
 
         Batch batch = Batch.builder()
                 .product(product)
-                .batchCode(request.getBatchCode().trim().toUpperCase())
-                .manufactureDate(request.getManufactureDate())
-                .expiryDate(request.getExpiryDate())
+                .batchCode(code)
+                .manufactureDate(manufacture)
+                .expiryDate(expiry)
                 .build();
 
         return toResponse(batchRepository.save(batch));

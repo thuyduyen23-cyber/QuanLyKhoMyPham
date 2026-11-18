@@ -27,15 +27,15 @@ import lombok.Setter;
 
 @Entity
 @Table(name = "import_tickets")
-@Getter 
-@Setter 
-@NoArgsConstructor 
-@AllArgsConstructor 
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
 @Builder
 public class ImportTicket {
 
+    /** COMPLETED: đã nhập kho (tồn đã cộng). CANCELLED: đã hủy (tồn đã trừ lại). */
     public enum ImportStatus {
-        PENDING,
         COMPLETED,
         CANCELLED
     }
@@ -58,17 +58,17 @@ public class ImportTicket {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "branch_id", nullable = false)
-    private Branch branch; 
+    private Branch branch;
 
+    @Column(name = "status", nullable = false, length = 30)
     @Enumerated(EnumType.STRING)
-    @Column(name = "status",nullable = false, length = 50)
     @Builder.Default
-    private ImportStatus status = ImportStatus.PENDING;
+    private ImportStatus status = ImportStatus.COMPLETED;
 
     @Column(name = "notes", length = 500)
     private String notes;
 
-    @Column(name = "total_amount", nullable = false, precision = 18, scale = 2)
+    @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
@@ -76,14 +76,14 @@ public class ImportTicket {
     @Builder.Default
     private List<ImportTicketDetail> details = new ArrayList<>();
 
-    public void addDetail(ImportTicketDetail detail){
+    public void addDetail(ImportTicketDetail detail) {
         details.add(detail);
         detail.setImportTicket(this);
     }
 
     @PrePersist
-    void onCreate(){
-        if (receiptDate == null){
+    void onCreate() {
+        if (receiptDate == null) {
             receiptDate = LocalDateTime.now();
         }
     }

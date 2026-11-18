@@ -61,7 +61,13 @@ public class DashboardService {
         }
 
         PageResponse<ImportTicketResponse> recentImportsPage = importTicketService.search(
-                null, null, null, null, 0, 5, "receiptDate", "desc");
+        null,   // keyword
+        null,   // from
+        null,   // to
+        null,   // supplierId
+        null,   // branchId
+        null,   // status
+        0, 5, "receiptDate", "desc");
         PageResponse<ExportTicketResponse> recentExportsPage = exportTicketService.search(
                 null, null, null, null, null, 0, 5, "receiptDate", "desc");
 
