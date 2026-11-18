@@ -209,6 +209,7 @@ export default function UsersView() {
   const [showPassword, setShowPassword] = useState(false);
   const [isCustomPosition, setIsCustomPosition] = useState(false);
   const [formData, setFormData] = useState({
+    staffCode: '',
     fullName: '',
     citizenId: '',
     phoneNumber: '',
@@ -225,6 +226,7 @@ export default function UsersView() {
   const [editingUser, setEditingUser] = useState(null);
   const [isEditCustomPosition, setIsEditCustomPosition] = useState(false);
   const [editFormData, setEditFormData] = useState({
+    staffCode: '',
     fullName: '',
     citizenId: '',
     phoneNumber: '',
@@ -280,6 +282,7 @@ export default function UsersView() {
     const defaultBranchId = branches.length > 0 ? branches[0].branchId : '';
     setIsCustomPosition(false);
     setFormData({
+      staffCode: '',
       fullName: '',
       citizenId: '',
       phoneNumber: '',
@@ -432,6 +435,7 @@ export default function UsersView() {
       const selectedBranch = branches.find(b => b.branchId === Number(formData.branchId));
       const res = await warehouseService.createUser({
         ...formData,
+        staffCode: formData.staffCode ? formData.staffCode.trim().toUpperCase() : null,
         branchId: formData.branchId ? Number(formData.branchId) : null
       });
 
@@ -456,6 +460,7 @@ export default function UsersView() {
     const isCustom = Boolean(pos && !ALL_PRESET_POSITIONS.includes(pos));
     setIsEditCustomPosition(isCustom);
     setEditFormData({
+      staffCode: u.staffCode || '',
       fullName: u.fullName || '',
       citizenId: u.citizenId || '',
       phoneNumber: u.phoneNumber || '',
@@ -482,6 +487,7 @@ export default function UsersView() {
     setEditSubmitting(true);
     try {
       const payload = {
+        staffCode: editFormData.staffCode ? editFormData.staffCode.trim().toUpperCase() : null,
         fullName: editFormData.fullName.trim(),
         citizenId: editFormData.citizenId.trim(),
         phoneNumber: editFormData.phoneNumber.trim(),
@@ -557,6 +563,7 @@ export default function UsersView() {
   const filteredUsers = users.filter(u => {
     const q = searchQuery.toLowerCase().trim();
     const matchQuery = !q ||
+      u.staffCode?.toLowerCase().includes(q) ||
       u.fullName?.toLowerCase().includes(q) ||
       u.username?.toLowerCase().includes(q) ||
       u.citizenId?.includes(q) ||
@@ -794,8 +801,13 @@ export default function UsersView() {
                             {u.fullName?.charAt(0) || 'U'}
                           </div>
                           <div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="font-bold text-slate-900 text-sm">{u.fullName}</span>
+                              {u.staffCode && (
+                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 bg-emerald-50 text-emerald-800 rounded border border-emerald-200">
+                                  {u.staffCode}
+                                </span>
+                              )}
                               {isMe && (
                                 <span className="text-[10px] font-bold px-1.5 py-0.2 bg-forest-100 text-forest-900 rounded">
                                   Tôi
@@ -926,8 +938,21 @@ export default function UsersView() {
               <span>1. Thông tin cá nhân & Định danh căn cước</span>
             </h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Mã nhân viên (MaNV)
+                </label>
+                <input
+                  type="text"
+                  placeholder="VD: NV-HN-01"
+                  value={formData.staffCode}
+                  onChange={(e) => setFormData({ ...formData, staffCode: e.target.value.toUpperCase() })}
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono font-bold uppercase"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Họ và tên nhân sự <span className="text-rose-500">*</span>
                 </label>
@@ -1235,8 +1260,21 @@ export default function UsersView() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Mã nhân viên (MaNV)
+              </label>
+              <input
+                type="text"
+                placeholder="VD: NV-HN-01"
+                value={editFormData.staffCode}
+                onChange={(e) => setEditFormData({ ...editFormData, staffCode: e.target.value.toUpperCase() })}
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold uppercase focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Họ và tên nhân sự <span className="text-rose-500">*</span>
               </label>

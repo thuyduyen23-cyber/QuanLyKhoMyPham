@@ -14,6 +14,7 @@ import lombok.Setter;
 public class BranchResponse {
 
     private Long branchId;
+    private String branchCode;
     private String branchName;
     private String address;
     private String phoneNumber;

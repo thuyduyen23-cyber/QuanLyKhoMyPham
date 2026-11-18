@@ -1,22 +1,22 @@
 export const initialCategories = [
-  { categoryId: 1, categoryName: "Chăm sóc da mặt (Skincare)", description: "Serum, toner, kem dưỡng ẩm, kem chống nắng, nước tẩy trang", productCount: 4 },
-  { categoryId: 2, categoryName: "Trang điểm (Makeup)", description: "Son môi, kem nền, phấn phủ, mascara, kẻ mắt", productCount: 2 },
-  { categoryId: 3, categoryName: "Chăm sóc tóc (Haircare)", description: "Dầu gội, dầu xả, serum dưỡng tóc, xịt bưởi kích mọc tóc", productCount: 1 },
-  { categoryId: 4, categoryName: "Nước hoa & Hương thơm (Fragrance)", description: "Nước hoa EDP, EDT cao cấp, body mist", productCount: 1 },
-  { categoryId: 5, categoryName: "Chăm sóc cơ thể (Body Care)", description: "Sữa tắm, dưỡng thể, tẩy tế bào chết body", productCount: 1 }
+  { categoryId: 1, categoryCode: "DM-SKIN", categoryName: "Chăm sóc da mặt (Skincare)", description: "Serum, toner, kem dưỡng ẩm, kem chống nắng, nước tẩy trang", productCount: 4 },
+  { categoryId: 2, categoryCode: "DM-MAKEUP", categoryName: "Trang điểm (Makeup)", description: "Son môi, kem nền, phấn phủ, mascara, kẻ mắt", productCount: 2 },
+  { categoryId: 3, categoryCode: "DM-HAIR", categoryName: "Chăm sóc tóc (Haircare)", description: "Dầu gội, dầu xả, serum dưỡng tóc, xịt bưởi kích mọc tóc", productCount: 1 },
+  { categoryId: 4, categoryCode: "DM-PERFUME", categoryName: "Nước hoa & Hương thơm (Fragrance)", description: "Nước hoa EDP, EDT cao cấp, body mist", productCount: 1 },
+  { categoryId: 5, categoryCode: "DM-BODY", categoryName: "Chăm sóc cơ thể (Body Care)", description: "Sữa tắm, dưỡng thể, tẩy tế bào chết body", productCount: 1 }
 ];
 
 export const initialBranches = [
-  { branchId: 1, branchName: "Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm", address: "Số 124 Hoàng Hoa Thám, Ba Đình, Hà Nội", phoneNumber: "02438889999", email: "hanoi.wh@cosmetics.vn", isActive: true },
-  { branchId: 2, branchName: "Kho Chi Nhánh TP. Hồ Chí Minh", address: "Số 456 Nguyễn Thị Minh Khai, Quận 3, TP.HCM", phoneNumber: "02837778888", email: "hcm.wh@cosmetics.vn", isActive: true },
-  { branchId: 3, branchName: "Kho Trung Chuyển Đà Nẵng", address: "Số 88 Nguyễn Văn Linh, Hải Châu, Đà Nẵng", phoneNumber: "02363556677", email: "danang.wh@cosmetics.vn", isActive: true }
+  { branchId: 1, branchCode: "CN-HN-01", branchName: "Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm", address: "Số 124 Hoàng Hoa Thám, Ba Đình, Hà Nội", phoneNumber: "02438889999", email: "hanoi.wh@cosmetics.vn", isActive: true },
+  { branchId: 2, branchCode: "CN-HCM-02", branchName: "Kho Chi Nhánh TP. Hồ Chí Minh", address: "Số 456 Nguyễn Thị Minh Khai, Quận 3, TP.HCM", phoneNumber: "02837778888", email: "hcm.wh@cosmetics.vn", isActive: true },
+  { branchId: 3, branchCode: "CN-DN-03", branchName: "Kho Trung Chuyển Đà Nẵng", address: "Số 88 Nguyễn Văn Linh, Hải Châu, Đà Nẵng", phoneNumber: "02363556677", email: "danang.wh@cosmetics.vn", isActive: true }
 ];
 
 export const initialSuppliers = [
-  { id: 1, name: "L'Oréal Việt Nam - Phân phối chính hãng", phone: "02839111888", email: "contact@loreal.vn", address: "Tòa nhà Vincom Center, Quận 1, TP.HCM" },
-  { id: 2, name: "Tập đoàn Mỹ phẩm Shiseido Việt Nam", phone: "02838299888", email: "supply@shiseido.com.vn", address: "Tầng 27, Bitexco Financial Tower, TP.HCM" },
-  { id: 3, name: "AmorePacific Vietnam (Innisfree, Laneige)", phone: "02838247777", email: "orders@amorepacific.vn", address: "Tòa nhà Mplaza Saigon, Quận 1, TP.HCM" },
-  { id: 4, name: "Công ty Cổ phần Mỹ phẩm Cocoon Việt Nam", phone: "02838383838", email: "info@cocoonvietnam.com", address: "Số 24 đường số 8, Phường An Phú, TP. Thủ Đức" }
+  { id: 1, supplierCode: "NCC-LOREAL", name: "L'Oréal Việt Nam - Phân phối chính hãng", phone: "02839111888", email: "contact@loreal.vn", address: "Tòa nhà Vincom Center, Quận 1, TP.HCM" },
+  { id: 2, supplierCode: "NCC-SHISEIDO", name: "Tập đoàn Mỹ phẩm Shiseido Việt Nam", phone: "02838299888", email: "supply@shiseido.com.vn", address: "Tầng 27, Bitexco Financial Tower, TP.HCM" },
+  { id: 3, supplierCode: "NCC-AMORE", name: "AmorePacific Vietnam (Innisfree, Laneige)", phone: "02838247777", email: "orders@amorepacific.vn", address: "Tòa nhà Mplaza Saigon, Quận 1, TP.HCM" },
+  { id: 4, supplierCode: "NCC-COCOON", name: "Công ty Cổ phần Mỹ phẩm Cocoon Việt Nam", phone: "02838383838", email: "info@cocoonvietnam.com", address: "Số 24 đường số 8, Phường An Phú, TP. Thủ Đức" }
 ];
 
 export const initialProducts = [
@@ -30,7 +30,6 @@ export const initialProducts = [
     importPrice: 680000,
     sellingPrice: 890000,
     minStock: 20,
-    maxStock: 250,
     status: "ACTIVE",
     stockQuantity: 85,
     isLowStock: false,
@@ -46,7 +45,6 @@ export const initialProducts = [
     importPrice: 420000,
     sellingPrice: 580000,
     minStock: 25,
-    maxStock: 300,
     status: "ACTIVE",
     stockQuantity: 120,
     isLowStock: false,
@@ -62,7 +60,6 @@ export const initialProducts = [
     importPrice: 460000,
     sellingPrice: 625000,
     minStock: 25,
-    maxStock: 250,
     status: "ACTIVE",
     stockQuantity: 18,
     isLowStock: true,
@@ -78,7 +75,6 @@ export const initialProducts = [
     importPrice: 320000,
     sellingPrice: 450000,
     minStock: 30,
-    maxStock: 400,
     status: "ACTIVE",
     stockQuantity: 8,
     isLowStock: true,
@@ -94,7 +90,6 @@ export const initialProducts = [
     importPrice: 185000,
     sellingPrice: 245000,
     minStock: 20,
-    maxStock: 300,
     status: "ACTIVE",
     stockQuantity: 150,
     isLowStock: false,
@@ -110,7 +105,6 @@ export const initialProducts = [
     importPrice: 2850000,
     sellingPrice: 3650000,
     minStock: 5,
-    maxStock: 50,
     status: "ACTIVE",
     stockQuantity: 24,
     isLowStock: false,
@@ -126,7 +120,6 @@ export const initialProducts = [
     importPrice: 95000,
     sellingPrice: 150000,
     minStock: 30,
-    maxStock: 500,
     status: "ACTIVE",
     stockQuantity: 210,
     isLowStock: false,
@@ -142,7 +135,6 @@ export const initialProducts = [
     importPrice: 2150000,
     sellingPrice: 2950000,
     minStock: 10,
-    maxStock: 80,
     status: "ACTIVE",
     stockQuantity: 35,
     isLowStock: false,
@@ -158,7 +150,6 @@ export const initialProducts = [
     importPrice: 110000,
     sellingPrice: 165000,
     minStock: 10,
-    maxStock: 100,
     status: "INACTIVE",
     stockQuantity: 0,
     isLowStock: false,
@@ -174,7 +165,6 @@ export const initialProducts = [
     importPrice: 125000,
     sellingPrice: 175000,
     minStock: 15,
-    maxStock: 80,
     status: "INACTIVE",
     stockQuantity: 3,
     isLowStock: false,
@@ -427,6 +417,7 @@ export const initialUsers = [
   {
     userId: 1,
     username: "thuyduyen",
+    staffCode: "NV-ADMIN-01",
     fullName: "Nguyễn Thị Thùy Duyên",
     role: "ADMIN",
     position: "Quản trị viên Hệ thống Cấp cao",
@@ -440,6 +431,7 @@ export const initialUsers = [
   {
     userId: 2,
     username: "tiendat",
+    staffCode: "NV-MGR-01",
     fullName: "Nguyễn Quốc Tiến Đạt",
     role: "MANAGER",
     position: "Trưởng Quản lý Vận hành Kho",
@@ -453,6 +445,7 @@ export const initialUsers = [
   {
     userId: 3,
     username: "thanhthao",
+    staffCode: "NV-STAFF-01",
     fullName: "Nguyễn Thị Thanh Thảo",
     role: "STAFF",
     position: "Chuyên viên Điều phối & Kiểm kê Kho",
@@ -466,6 +459,7 @@ export const initialUsers = [
   {
     userId: 4,
     username: "maiphuong",
+    staffCode: "NV-STAFF-02",
     fullName: "Đỗ Nguyễn Mai Phương",
     role: "STAFF",
     position: "Chuyên viên Nghiệp vụ Xuất Nhập Kho",
@@ -479,6 +473,7 @@ export const initialUsers = [
   {
     userId: 5,
     username: "admin",
+    staffCode: "NV-ADMIN-00",
     fullName: "Nguyễn Thị Thùy Duyên",
     role: "ADMIN",
     position: "Quản trị viên Hệ thống Cấp cao",

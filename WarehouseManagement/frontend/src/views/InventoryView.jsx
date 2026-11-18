@@ -291,7 +291,7 @@ export default function InventoryView({ onNavigate }) {
                   <th className="py-3 px-3">Ngành Hàng</th>
                   <th className="py-3 px-3 text-center">ĐVT</th>
                   <th className="py-3 px-3 text-center">Tồn Kho Hiện Tại</th>
-                  <th className="py-3 px-3 text-center">Định Mức (Min - Max)</th>
+                  <th className="py-3 px-3 text-center">Tồn Tối Thiểu (Min)</th>
                   <th className="py-3 px-3 text-center">Tình Trạng Hàng</th>
                   <th className="py-3 px-4 text-center">Chi Tiết Lô & HSD</th>
                 </tr>
@@ -376,11 +376,9 @@ export default function InventoryView({ onNavigate }) {
                           </div>
                         </td>
 
-                        {/* Min - Max */}
+                        {/* Min */}
                         <td className="py-3.5 px-3 text-center font-medium text-slate-500 text-[11px]">
                           <span className="text-amber-700 font-bold">Min: {p.minStock || 10}</span>
-                          <span className="mx-1 text-slate-300">|</span>
-                          <span className="text-slate-600">Max: {p.maxStock || 500}</span>
                         </td>
 
                         {/* Stock Status Badge */}

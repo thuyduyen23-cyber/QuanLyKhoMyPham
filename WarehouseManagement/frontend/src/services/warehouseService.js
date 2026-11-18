@@ -221,7 +221,6 @@ export const warehouseService = {
         importPrice: Number(productData.importPrice) || 0,
         sellingPrice: Number(productData.sellingPrice) || 0,
         minStock: Number(productData.minStock) || 10,
-        maxStock: Number(productData.maxStock) || 300,
         status: productData.status || 'ACTIVE',
         stockQuantity: 0, // Cố định bằng 0 khi tạo mới, số lượng chỉ tăng khi lập Phiếu Nhập Kho
         isLowStock: (productData.status || 'ACTIVE') === 'ACTIVE',
@@ -290,6 +289,7 @@ export const warehouseService = {
       isBackendLive = false;
       const newCat = {
         categoryId: Date.now(),
+        categoryCode: data.categoryCode ? data.categoryCode.trim().toUpperCase() : 'DM-' + Date.now().toString().slice(-4),
         categoryName: data.categoryName,
         description: data.description,
         productCount: 0,
@@ -678,7 +678,11 @@ export const warehouseService = {
       return res;
     } catch (err) {
       isBackendLive = false;
-      const newSup = { id: Date.now(), ...data };
+      const newSup = {
+        id: Date.now(),
+        supplierCode: data.supplierCode ? data.supplierCode.trim().toUpperCase() : 'NCC-' + String(Date.now()).slice(-4),
+        ...data
+      };
       localSuppliers.push(newSup);
       setLocalData(MOCK_SUPPLIERS_KEY, localSuppliers);
       return newSup;
@@ -756,7 +760,12 @@ export const warehouseService = {
       return res;
     } catch (err) {
       isBackendLive = false;
-      const newB = { branchId: Date.now(), ...data, isActive: true };
+      const newB = {
+        branchId: Date.now(),
+        branchCode: data.branchCode ? data.branchCode.trim().toUpperCase() : 'CN-' + String(Date.now()).slice(-4),
+        ...data,
+        isActive: true
+      };
       localBranches.push(newB);
       setLocalData(MOCK_BRANCHES_KEY, localBranches);
       return newB;
@@ -800,6 +809,7 @@ export const warehouseService = {
       const newUser = {
         userId: Date.now(),
         username: userData.username.trim(),
+        staffCode: userData.staffCode ? userData.staffCode.trim().toUpperCase() : 'NV' + String(Date.now()).slice(-4),
         fullName: userData.fullName.trim(),
         citizenId: userData.citizenId ? userData.citizenId.trim() : "",
         phoneNumber: userData.phoneNumber ? userData.phoneNumber.trim() : "",
@@ -869,6 +879,7 @@ export const warehouseService = {
         const branch = localBranches.find(b => b.branchId === Number(userData.branchId));
         localUsers[idx] = {
           ...localUsers[idx],
+          staffCode: userData.staffCode !== undefined ? userData.staffCode.trim().toUpperCase() : localUsers[idx].staffCode,
           fullName: userData.fullName || localUsers[idx].fullName,
           position: userData.position !== undefined ? userData.position : localUsers[idx].position,
           phoneNumber: userData.phoneNumber !== undefined ? userData.phoneNumber : localUsers[idx].phoneNumber,

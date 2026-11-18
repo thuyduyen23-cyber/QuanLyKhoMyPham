@@ -70,13 +70,10 @@ export default function CustomDatePicker({
       return;
     }
 
-    const popupHeight = 345; // Chiều cao chuẩn của popup lịch
+    const popupHeight = 350; // Chiều cao chuẩn của popup lịch
     const popupWidth = 288;
     const spaceBelow = viewportHeight - rect.bottom;
     const spaceAbove = rect.top;
-
-    // Ưu tiên mở xuống dưới; lật lên trên nếu phía dưới chật hẹp (< 350px) và phía trên rộng hơn phía dưới
-    const openUpward = spaceBelow < 350 && spaceAbove > spaceBelow;
 
     // Căn lề trái, giữ lịch không bị tràn ra mép màn hình
     let left = rect.left;
@@ -85,26 +82,23 @@ export default function CustomDatePicker({
     }
     if (left < 12) left = 12;
 
-    let top = 'auto';
-    let bottom = 'auto';
+    // Ưu tiên mở xuống dưới; lật lên trên nếu phía dưới chật hẹp (< 350px) và phía trên rộng hơn phía dưới
+    const openUpward = spaceBelow < 350 && spaceAbove > spaceBelow;
 
+    let top = 0;
     if (openUpward) {
-      bottom = Math.max(8, viewportHeight - rect.top + 6);
-      if (rect.top - 6 - popupHeight < 12) {
-        bottom = 'auto';
-        top = 12;
-      }
+      top = rect.top - popupHeight - 6;
+      if (top < 12) top = 12;
     } else {
-      top = Math.max(8, rect.bottom + 6);
-      // Nếu mép dưới bị chạm đáy màn hình, đẩy nhẹ lên để nhìn thấy toàn bộ ngày
+      top = rect.bottom + 6;
       if (top + popupHeight > viewportHeight - 12) {
         top = Math.max(12, viewportHeight - popupHeight - 12);
       }
     }
 
     setPopupStyle({
-      top: top === 'auto' ? 'auto' : `${top}px`,
-      bottom: bottom === 'auto' ? 'auto' : `${bottom}px`,
+      top: `${top}px`,
+      bottom: 'auto',
       left: `${left}px`,
       width: popupWidth,
       placement: openUpward ? 'top' : 'bottom',

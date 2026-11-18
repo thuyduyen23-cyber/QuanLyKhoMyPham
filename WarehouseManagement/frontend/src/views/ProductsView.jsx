@@ -60,7 +60,6 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
     importPrice: '',
     sellingPrice: '',
     minStock: 15,
-    maxStock: 250,
     stockQuantity: 0,
     status: 'ACTIVE'
   });
@@ -110,7 +109,6 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
       importPrice: '',
       sellingPrice: '',
       minStock: 15,
-      maxStock: 250,
       stockQuantity: 0,
       status: 'ACTIVE'
     });
@@ -128,7 +126,6 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
       importPrice: p.importPrice,
       sellingPrice: p.sellingPrice,
       minStock: p.minStock,
-      maxStock: p.maxStock,
       stockQuantity: p.stockQuantity,
       status: p.status
     });
@@ -889,28 +886,15 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
           </div>
 
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Tồn tối thiểu (Min)</label>
-              <input
-                type="number"
-                min="0"
-                value={formData.minStock}
-                onChange={(e) => setFormData({ ...formData, minStock: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Tồn tối đa (Max)</label>
-              <input
-                type="number"
-                min="0"
-                value={formData.maxStock}
-                onChange={(e) => setFormData({ ...formData, maxStock: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Cảnh báo tồn tối thiểu (Min)</label>
+            <input
+              type="number"
+              min="0"
+              value={formData.minStock}
+              onChange={(e) => setFormData({ ...formData, minStock: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+            />
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">

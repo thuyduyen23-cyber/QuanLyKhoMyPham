@@ -14,6 +14,9 @@ import lombok.Setter;
 @AllArgsConstructor
 public class BranchRequest {
 
+    @Size(max = 30, message = "Mã chi nhánh tối đa 30 ký tự")
+    private String branchCode;
+
     @NotBlank(message = "Tên chi nhánh không được để trống")
     @Size(max = 100, message = "Tên chi nhánh tối đa 100 ký tự")
     private String branchName;

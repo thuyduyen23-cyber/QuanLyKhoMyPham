@@ -45,7 +45,8 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
   const [details, setDetails] = useState([
     {
       productId: '',
-      batchCode: 'LOT-' + new Date().getFullYear() + '-A',
+      batchCode: 'LOT-' + new Date().getFullYear() + '-01',
+      manufactureDate: new Date().toISOString().split('T')[0],
       expiryDate: new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       quantity: 50,
       unitPrice: 680000
@@ -80,6 +81,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
           {
             productId: pRes.products[0].productId,
             batchCode: 'LOT-' + new Date().getFullYear() + '-01',
+            manufactureDate: new Date().toISOString().split('T')[0],
             expiryDate: new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
             quantity: 50,
             unitPrice: pRes.products[0].importPrice || 100000
@@ -100,6 +102,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
       {
         productId: firstProd ? firstProd.productId : '',
         batchCode: 'LOT-' + new Date().getFullYear() + '-' + Math.floor(10 + Math.random() * 90),
+        manufactureDate: new Date().toISOString().split('T')[0],
         expiryDate: new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         quantity: 20,
         unitPrice: firstProd ? firstProd.importPrice || 100000 : 100000
@@ -140,6 +143,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
         details: details.map(d => ({
           productId: Number(d.productId),
           batchCode: d.batchCode,
+          manufactureDate: d.manufactureDate || null,
           expiryDate: d.expiryDate,
           quantity: Number(d.quantity),
           unitPrice: Number(d.unitPrice)
@@ -511,6 +515,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                   <tr>
                     <th className="py-2.5 px-3 text-left">Sản phẩm mỹ phẩm</th>
                     <th className="py-2.5 px-2 text-center">Số lô</th>
+                    <th className="py-2.5 px-2 text-center">Ngày SX (MFG)</th>
                     <th className="py-2.5 px-2 text-center">HSD (EXP)</th>
                     <th className="py-2.5 px-2 text-center">Số lượng</th>
                     <th className="py-2.5 px-3 text-right">Đơn giá nhập</th>
@@ -522,7 +527,8 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                     <tr key={i}>
                       <td className="py-2.5 px-3 font-semibold text-slate-800">{d.productName}</td>
                       <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-600">{d.batchCode || 'N/A'}</td>
-                      <td className="py-2.5 px-2 text-center">{d.expiryDate || 'N/A'}</td>
+                      <td className="py-2.5 px-2 text-center font-mono text-slate-600">{d.manufactureDate || 'N/A'}</td>
+                      <td className="py-2.5 px-2 text-center font-mono text-slate-600">{d.expiryDate || 'N/A'}</td>
                       <td className="py-2.5 px-2 text-center font-black text-emerald-700">{d.quantity}</td>
                       <td className="py-2.5 px-3 text-right">{formatVND(d.unitPrice)}</td>
                       <td className="py-2.5 px-3 text-right font-bold text-emerald-600">{formatVND(d.subtotal)}</td>
@@ -531,7 +537,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-50 font-bold border-t border-slate-200">
-                    <td colSpan="5" className="py-2.5 px-3 text-right uppercase">Tổng giá trị thanh toán:</td>
+                    <td colSpan="6" className="py-2.5 px-3 text-right uppercase">Tổng giá trị thanh toán:</td>
                     <td className="py-2.5 px-3 text-right text-emerald-600 text-sm font-black">{formatVND(selectedTicket.totalAmount)}</td>
                   </tr>
                 </tfoot>
@@ -615,7 +621,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
               {details.map((line, idx) => (
                 <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2 items-center text-xs">
                   {/* Product */}
-                  <div className="col-span-12 sm:col-span-4">
+                  <div className="col-span-12 sm:col-span-3">
                     <div className="flex items-center justify-between mb-0.5">
                       <label className="block text-[10px] font-semibold text-slate-500">Sản phẩm mỹ phẩm</label>
                       {(() => {
@@ -633,7 +639,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                       options={products.map((p) => ({
                         value: p.productId,
                         label: p.productName,
-                        sublabel: `Mã: ${p.sku} • Tồn hiện tại: ${p.stockQuantity || 0} ${p.unit || ''}`
+                        sublabel: `Mã: ${p.sku} • Tồn: ${p.stockQuantity || 0} ${p.unit || ''}`
                       }))}
                       placeholder="-- Chọn sản phẩm --"
                       rounded="rounded-xl"
@@ -642,7 +648,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                   </div>
 
                   {/* Batch Code */}
-                  <div className="col-span-6 sm:col-span-2">
+                  <div className="col-span-6 sm:col-span-1">
                     <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Số Lô</label>
                     <input
                       type="text"
@@ -650,6 +656,18 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                       value={line.batchCode}
                       onChange={(e) => updateLine(idx, 'batchCode', e.target.value)}
                       className="w-full px-2 py-2 rounded-xl bg-white border border-slate-200 font-mono uppercase text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                    />
+                  </div>
+
+                  {/* Manufacture Date */}
+                  <div className="col-span-6 sm:col-span-2">
+                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Ngày SX (MFG)</label>
+                    <CustomDatePicker
+                      value={line.manufactureDate}
+                      onChange={(val) => updateLine(idx, 'manufactureDate', val)}
+                      placeholder="Chọn ngày SX..."
+                      required={true}
+                      rounded="rounded-xl"
                     />
                   </div>
 
@@ -666,7 +684,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                   </div>
 
                   {/* Quantity */}
-                  <div className="col-span-4 sm:col-span-1">
+                  <div className="col-span-3 sm:col-span-1">
                     <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Số lượng</label>
                     <input
                       type="number"
@@ -692,7 +710,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                   </div>
 
                   {/* Delete Button */}
-                  <div className="col-span-2 sm:col-span-1 text-center pt-3">
+                  <div className="col-span-3 sm:col-span-1 text-center pt-3">
                     <button
                       type="button"
                       disabled={details.length <= 1}

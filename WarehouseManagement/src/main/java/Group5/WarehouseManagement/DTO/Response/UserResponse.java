@@ -18,6 +18,7 @@ public class UserResponse {
 
     private Long userId;
     private String username;
+    private String staffCode;
     private String fullName;
     private String position;
     private String role;
