@@ -24,11 +24,18 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class IBatchService implements BatchService {
+<<<<<<< HEAD
 
     private final BatchRepository batchRepository;
     private final ProductRepository productRepository;
     private final BatchCodeGenerator batchCodeGenerator;
 
+=======
+    private final BatchRepository batchRepository;
+    private final ProductRepository productRepository;
+    private final BatchCodeGenerator batchCodeGenerator;
+
+>>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
     @Override
     public List<BatchResponse> getAllBatches() {
         return batchRepository.findAll().stream()

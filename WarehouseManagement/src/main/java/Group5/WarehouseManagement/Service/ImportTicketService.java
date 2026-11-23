@@ -32,4 +32,8 @@ public interface ImportTicketService {
     PageResponse<ImportTicketResponse> search(String keyword, LocalDate from, LocalDate to,
             Long supplierId, Long branchId, String status,
             int page, int size, String sortBy, String direction);
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
