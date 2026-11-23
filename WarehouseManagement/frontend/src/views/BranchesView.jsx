@@ -53,8 +53,9 @@ export default function BranchesView() {
 
   const openCreateModal = () => {
     setEditingBranch(null);
+    const nextCode = `CN-0${branches.length + 1}`;
     setFormData({
-      branchCode: '',
+      branchCode: nextCode,
       branchName: '',
       address: '',
       phoneNumber: '',
@@ -258,10 +259,11 @@ export default function BranchesView() {
               <label className="block text-xs font-bold text-slate-700 mb-1">Mã Chi Nhánh</label>
               <input
                 type="text"
-                value={formData.branchCode}
-                onChange={(e) => setFormData({ ...formData, branchCode: e.target.value.toUpperCase() })}
-                placeholder="VD: CN-HN-01"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold uppercase focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                readOnly
+                disabled
+                value={formData.branchCode || ''}
+                placeholder="VD: CN-01"
+                className="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono font-bold uppercase text-slate-600 cursor-not-allowed"
               />
             </div>
 
@@ -303,23 +305,9 @@ export default function BranchesView() {
                   maxLength={11}
                   value={formData.phoneNumber}
                   onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value.replace(/\D/g, '').slice(0, 11) })}
-                  placeholder="02438889999 hoặc 0901234567"
+                  placeholder="VD: 02438889999"
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-mono font-bold"
                 />
-              </div>
-              <div className="flex items-center justify-between text-[10px] mt-1">
-                {formData.phoneNumber && (!formData.phoneNumber.startsWith('0') || formData.phoneNumber.length < 10) ? (
-                  <span className="text-rose-500 font-semibold">
-                    {!formData.phoneNumber.startsWith('0') ? 'Phải bắt đầu bằng số 0' : 'Gồm 10 hoặc 11 chữ số'}
-                  </span>
-                ) : formData.phoneNumber ? (
-                  <span className="text-emerald-600 font-medium">✓ Số điện thoại hợp lệ</span>
-                ) : (
-                  <span className="text-slate-400">10-11 số, bắt đầu số 0</span>
-                )}
-                <span className="font-mono text-slate-400">
-                  {formData.phoneNumber.length}/10-11
-                </span>
               </div>
             </div>
 
@@ -334,24 +322,9 @@ export default function BranchesView() {
                   required
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="hanoi.wh@cosmetics.vn hoặc kho@gmail.com"
+                  placeholder="VD: hanoi.wh@cosmetics.vn"
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
                 />
-              </div>
-              <div className="text-[10px] mt-1">
-                {formData.email && !formData.email.includes('@') ? (
-                  <span className="text-rose-500 font-semibold block">
-                    ⚠️ Email phải chứa ký tự @ (Ví dụ: kho@gmail.com)
-                  </span>
-                ) : formData.email && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(formData.email) ? (
-                  <span className="text-rose-500 font-semibold block">
-                    ⚠️ Định dạng email chưa hợp lệ
-                  </span>
-                ) : formData.email ? (
-                  <span className="text-emerald-600 font-medium block">✓ Email hợp lệ</span>
-                ) : (
-                  <span className="text-slate-400 block">Ví dụ: kho@gmail.com</span>
-                )}
               </div>
             </div>
           </div>

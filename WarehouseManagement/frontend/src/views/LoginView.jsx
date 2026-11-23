@@ -100,11 +100,11 @@ export default function LoginView() {
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => handleQuickFill('thuyduyen', 'thuyduyen123')}
+              onClick={() => handleQuickFill('admin', 'admin123')}
               className="py-2 px-2.5 rounded-xl bg-white hover:bg-[#EBF9F1] hover:text-[#036666] border border-[#BDEFD4] text-[11px] font-bold text-[#036666] transition-all text-center shadow-sm"
-              title="Quản trị viên (ADMIN): Nguyễn Thị Thùy Duyên"
+              title="Quản trị viên (ADMIN): Admin Hệ Thống"
             >
-              👑 Admin Thùy Duyên
+              👑 Admin Hệ Thống
             </button>
             <button
               type="button"
@@ -132,7 +132,7 @@ export default function LoginView() {
             </button>
           </div>
           <p className="text-[10px] text-[#248277]/70 text-center italic">
-            (Mật khẩu: <code>thuyduyen123</code>, <code>tiendat123</code>, <code>thanhthao123</code>, <code>maiphuong123</code>)
+            (Mật khẩu: <code>admin123</code>, <code>tiendat123</code>, <code>thanhthao123</code>, <code>maiphuong123</code>)
           </p>
         </div>
       </div>

@@ -17,5 +17,7 @@ public class CategoryResponse {
     private String categoryCode;
     private String categoryName;
     private String description;
+    private Long parentId;
+    private String parentName;
     private Long productCount;
 }

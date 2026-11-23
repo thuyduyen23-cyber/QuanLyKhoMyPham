@@ -65,10 +65,6 @@ public class DataInitializer {
                 mainBranch = list.get(0);
                 hcmBranch = list.size() > 1 ? list.get(1) : mainBranch;
             }
-
-            initOrUpdateUser(userRepo, encoder, "thuyduyen", "thuyduyen123", "NV-ADMIN-01",
-                    "Nguyễn Thị Thùy Duyên", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
-                    "0903123402", "079199012302", "thuyduyen.nguyen@cosmetic.vn", mainBranch);
             initOrUpdateUser(userRepo, encoder, "admin", "admin123", "NV-ADMIN-00",
                     "Admin", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
                     "0901234567", "001095012345", "admin@cosmetic.vn", mainBranch);
@@ -85,6 +81,15 @@ public class DataInitializer {
             initOrUpdateUser(userRepo, encoder, "maiphuong", "maiphuong123", "NV-STAFF-02",
                     "Đỗ Nguyễn Mai Phương", "Chuyên viên Nghiệp vụ Xuất Nhập Kho", "STAFF",
                     "0903123404", "079201012304", "maiphuong.do@cosmetic.vn", hcmBranch != null ? hcmBranch : mainBranch);
+
+            // Đảm bảo chỉ có 1 tài khoản ADMIN duy nhất, xóa user cũ thuyduyen nếu có
+            userRepo.findByUsername("thuyduyen").ifPresent(userRepo::delete);
+            userRepo.findAll().forEach(u -> {
+                if (!"admin".equals(u.getUsername()) && "ADMIN".equalsIgnoreCase(u.getRole())) {
+                    u.setRole("MANAGER");
+                    userRepo.save(u);
+                }
+            });
 
             // 3. Danh mục mỹ phẩm
             Category skincare = null;

@@ -19,7 +19,7 @@ import Group5.WarehouseManagement.DTO.Request.ExportTicketRequest;
 import Group5.WarehouseManagement.DTO.Response.ExportTicketDetailResponse;
 import Group5.WarehouseManagement.DTO.Response.ExportTicketResponse;
 import Group5.WarehouseManagement.DTO.Response.PageResponse;
-import Group5.WarehouseManagement.Service.Implement.IExportTicketService;
+import Group5.WarehouseManagement.Service.ExportTicketService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ExportTicketController {
 
-    private final IExportTicketService exportTicketService;
+    private final ExportTicketService exportTicketService;
 
     @PostMapping
     public ResponseEntity<ExportTicketResponse> create(@Valid @RequestBody ExportTicketRequest request,

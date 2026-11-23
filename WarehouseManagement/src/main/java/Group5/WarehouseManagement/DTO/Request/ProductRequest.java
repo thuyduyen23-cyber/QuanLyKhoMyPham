@@ -20,7 +20,6 @@ import lombok.Setter;
 @Builder
 public class ProductRequest {
 
-    @NotBlank(message = "Mã SKU không được để trống")
     @Size(max = 50, message = "SKU tối đa 50 ký tự")
     private String sku;
 
@@ -30,16 +29,21 @@ public class ProductRequest {
 
     private Long categoryId;
 
+    private Long parentCategoryId;
+
+    @Size(max = 100, message = "Thương hiệu tối đa 100 ký tự")
+    private String brand;
+
     @Size(max = 30, message = "Đơn vị tính tối đa 30 ký tự")
     private String unit;
 
-    @NotNull(message = "Giá nhập không được để trống")
     @DecimalMin(value = "0.0", inclusive = true, message = "Giá nhập phải lớn hơn hoặc bằng 0")
     private BigDecimal importPrice;
 
-    @NotNull(message = "Giá bán không được để trống")
     @DecimalMin(value = "0.0", inclusive = true, message = "Giá bán phải lớn hơn hoặc bằng 0")
     private BigDecimal sellingPrice;
+
+    private Long version;
 
     @Min(value = 0, message = "Tồn kho tối thiểu phải >= 0")
     private Integer minStock;

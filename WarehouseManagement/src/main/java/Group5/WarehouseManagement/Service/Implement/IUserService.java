@@ -97,6 +97,9 @@ public class IUserService implements UserService {
         }
 
         Role role = Role.from(req.getRole());
+        if (Role.ADMIN.equals(role)) {
+            throw new BadRequestException("Hệ thống chỉ duy trì 1 tài khoản Quản trị viên (ADMIN) duy nhất. Bạn chỉ có thể tạo tài khoản QUẢN LÝ (MANAGER) hoặc NHÂN VIÊN (STAFF)!");
+        }
         if ((Role.MANAGER.equals(role) || Role.STAFF.equals(role)) && req.getBranchId() == null) {
             throw new BadRequestException("Nhân sự vai trò " + role.name() + " bắt buộc phải được gán vào một chi nhánh/điểm kho cụ thể");
         }
@@ -115,6 +118,11 @@ public class IUserService implements UserService {
     public UserResponse update(Long id, UserUpdateRequest req) {
         User user = findUser(id);
         Role newRole = Role.from(req.getRole());
+
+        // Không được gán quyền ADMIN (chỉ cho phép MANAGER hoặc STAFF)
+        if (!Role.ADMIN.name().equals(user.getRole()) && Role.ADMIN.equals(newRole)) {
+            throw new BadRequestException("Không thể gán quyền Quản trị viên (ADMIN). Chỉ được gán QUẢN LÝ (MANAGER) hoặc NHÂN VIÊN (STAFF)!");
+        }
 
         // Không cho hạ quyền ADMIN cuối cùng
         if (Role.ADMIN.name().equals(user.getRole()) && newRole != Role.ADMIN) {
@@ -165,9 +173,14 @@ public class IUserService implements UserService {
         User user = findUser(id);
         Role newRole = Role.from(roleValue);
 
-        if (Role.ADMIN.name().equals(user.getRole()) && newRole != Role.ADMIN) {
-            ensureNotLastAdmin();
+        if (Role.ADMIN.name().equals(user.getRole())) {
+            throw new BadRequestException("Tài khoản Quản trị viên (ADMIN) là duy nhất và cố định, không thể thay đổi vai trò!");
         }
+
+        if (Role.ADMIN.equals(newRole)) {
+            throw new BadRequestException("Hệ thống chỉ duy trì 1 tài khoản ADMIN duy nhất, tuyệt đối không được gán quyền ADMIN!");
+        }
+
         user.setRole(newRole.name());
         return userMapper.toResponse(userRepository.save(user));
     }

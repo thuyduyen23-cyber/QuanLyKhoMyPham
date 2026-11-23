@@ -19,6 +19,8 @@ public interface BatchRepository extends JpaRepository<Batch, Long> {
 
     boolean existsByProductAndBatchCode(Product product, String batchCode);
 
+    boolean existsByBatchCodeIgnoreCase(String batchCode);
+
     List<Batch> findByProduct(Product product);
 
     List<Batch> findByProductOrderByExpiryDateAsc(Product product);

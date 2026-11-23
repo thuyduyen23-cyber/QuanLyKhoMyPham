@@ -20,7 +20,7 @@ import Group5.WarehouseManagement.DTO.Request.ImportTicketRequest;
 import Group5.WarehouseManagement.DTO.Response.ImportTicketDetailResponse;
 import Group5.WarehouseManagement.DTO.Response.ImportTicketResponse;
 import Group5.WarehouseManagement.DTO.Response.PageResponse;
-import Group5.WarehouseManagement.Service.Implement.IImportTicketService;
+import Group5.WarehouseManagement.Service.ImportTicketService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -30,7 +30,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ImportTicketController {
 
-    private final IImportTicketService importTicketService;
+    private final ImportTicketService importTicketService;
 
     @PostMapping
     public ResponseEntity<ImportTicketResponse> create(@Valid @RequestBody ImportTicketRequest request,
