@@ -28,6 +28,8 @@ public class Supplier {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Column(name = "supplier_code", length = 30)
+    private String supplierCode;
 
     @Column(nullable = false, length = 255)
     private String name;
