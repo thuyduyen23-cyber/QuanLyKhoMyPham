@@ -26,7 +26,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ISupplierService implements SupplierService {
 
+<<<<<<< HEAD
+=======
     // Chỉ cho phép sắp xếp theo các field này, tránh client truyền field lạ gây lỗi 500
+>>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
     private static final Set<String> SORTABLE_FIELDS = Set.of("id", "name", "phone", "email", "address");
     private static final int MAX_PAGE_SIZE = 100;
 
@@ -102,4 +105,8 @@ public class ISupplierService implements SupplierService {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         return PageRequest.of(safePage, safeSize, Sort.by(dir, sortBy));
     }
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2

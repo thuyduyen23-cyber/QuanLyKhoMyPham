@@ -42,7 +42,10 @@ public class ImportTicketDetailRequest {
     @Digits(integer = 13, fraction = 2, message = "Đơn giá nhập tối đa 13 chữ số nguyên và 2 chữ số thập phân")
     private BigDecimal unitPrice;
 
-    @PastOrPresent(message = "Ngày sản xuất không được ở tương lai")
+    private String batchCode;
+
+    @NotNull(message = "Ngày sản xuất không được để trống")
+    @PastOrPresent(message = "Ngày sản xuất không được lớn hơn ngày hiện tại")
     private LocalDate manufactureDate;
 
     @NotNull(message = "Hạn dùng không được để trống")

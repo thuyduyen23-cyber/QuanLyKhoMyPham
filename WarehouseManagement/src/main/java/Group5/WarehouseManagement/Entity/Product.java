@@ -56,6 +56,13 @@ public class Product {
     @Builder.Default
     private String status = "ACTIVE";
 
+    @Column(name = "brand", length = 100)
+    private String brand;
+
+    @jakarta.persistence.Version
+    @Column(name = "version")
+    private Long version;
+
     //tduyen them
     @Column(name = "stock_quantity", nullable = false, columnDefinition = "INT DEFAULT 0")
     @Builder.Default

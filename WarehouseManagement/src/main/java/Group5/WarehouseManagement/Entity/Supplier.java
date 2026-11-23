@@ -31,6 +31,9 @@ public class Supplier {
     @Column(name = "supplier_code", length = 30)
     private String supplierCode;
 
+    @Column(name = "supplier_code", length = 50)
+    private String supplierCode;
+
     @Column(nullable = false, length = 255)
     private String name;
 

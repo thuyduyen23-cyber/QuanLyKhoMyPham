@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import Group5.WarehouseManagement.DTO.Request.BatchRequest;
 import Group5.WarehouseManagement.DTO.Response.BatchResponse;
-import Group5.WarehouseManagement.Service.Implement.IBatchService;
+import Group5.WarehouseManagement.Service.BatchService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -23,7 +23,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class BatchController {
 
-    private final IBatchService batchService;
+    private final BatchService batchService;
 
     @GetMapping
     public ResponseEntity<List<BatchResponse>> getAll() {

@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import Group5.WarehouseManagement.DTO.Request.SupplierRequest;
 import Group5.WarehouseManagement.DTO.Response.PageResponse;
 import Group5.WarehouseManagement.DTO.Response.SupplierResponse;
-import Group5.WarehouseManagement.Service.Implement.ISupplierService;
+import Group5.WarehouseManagement.Service.SupplierService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -27,7 +27,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SupplierController {
 
-    private final ISupplierService supplierService;
+    private final SupplierService supplierService;
 
     @GetMapping
     public ResponseEntity<PageResponse<SupplierResponse>> search(

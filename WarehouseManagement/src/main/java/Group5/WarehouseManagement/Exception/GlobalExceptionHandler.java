@@ -42,6 +42,17 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), req, null);
     }
 
+    @ExceptionHandler({
+        org.springframework.orm.ObjectOptimisticLockingFailureException.class,
+        jakarta.persistence.OptimisticLockException.class
+    })
+    public ResponseEntity<ErrorResponse> handleOptimisticLock(Exception ex, HttpServletRequest req) {
+        log.warn("Optimistic locking conflict: {}", ex.getMessage());
+        return build(HttpStatus.CONFLICT, 
+            "Xung đột dữ liệu (Optimistic Lock): Dữ liệu sản phẩm hoặc lô hàng đã được cập nhật bởi một phiên làm việc khác. Vui lòng tải lại và thử lại!", 
+            req, null);
+    }
+
     /** Lỗi validate @Valid trên @RequestBody. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest req) {

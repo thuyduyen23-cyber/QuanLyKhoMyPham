@@ -27,12 +27,15 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
   const { user } = useAuth();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [brandsList, setBrandsList] = useState([]);
+  const [suppliersList, setSuppliersList] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Filters & Search
   const [keyword, setKeyword] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(initialCategoryId ? String(initialCategoryId) : '');
   const [filterStock, setFilterStock] = useState(initialFilterStock || 'all'); // all, low
+  const [filterBrand, setFilterBrand] = useState('all'); // all, La Roche-Posay, M.A.C, etc.
   const [filterStatus, setFilterStatus] = useState('all'); // all, ACTIVE, INACTIVE
   const [priceRange, setPriceRange] = useState('all'); // all, under200, 200to500, 500to1000, above1000
   const [sortBy, setSortBy] = useState('name_asc'); // name_asc, name_desc, price_asc, price_desc, stock_desc, stock_asc
@@ -55,16 +58,18 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
   const [formData, setFormData] = useState({
     sku: '',
     productName: '',
+    supplierId: '',
+    brand: '',
+    parentCategoryId: '',
     categoryId: '',
     unit: 'Chai',
-    importPrice: '',
-    sellingPrice: '',
     minStock: 15,
     stockQuantity: 0,
     status: 'ACTIVE'
   });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [duplicateNotice, setDuplicateNotice] = useState('');
 
   // Delete Confirm Modal State
   const [productToDelete, setProductToDelete] = useState(null);
@@ -75,8 +80,28 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
 
   useEffect(() => {
     loadCategories();
+    loadSuppliers();
+    loadBrands();
     loadProducts();
   }, []);
+
+  const loadSuppliers = async () => {
+    try {
+      const res = await warehouseService.getSuppliers();
+      setSuppliersList(res.suppliers || []);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadBrands = async () => {
+    try {
+      const res = await warehouseService.getBrands();
+      setBrandsList(res.brands || []);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   const loadCategories = async () => {
     try {
@@ -99,15 +124,49 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
     }
   };
 
+  const generateSKU = (catId, brandName, ver = 1) => {
+    const cat = categories.find(c => c.categoryId === Number(catId));
+    const catCode = cat?.categoryCode ? cat.categoryCode.replace('DM-', '').trim() : 'SP';
+    const brandCode = (brandName || 'BRAND').trim().replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    return `SKU-${catCode}-${brandCode}-V${ver}`;
+  };
+
+  const findDuplicateProduct = (name, excludeId = null) => {
+    if (!name || !name.trim()) return null;
+    const target = name.trim().toLowerCase();
+    return products.find(p => p.productId !== excludeId && (p.productName || '').trim().toLowerCase() === target) || null;
+  };
+
+  const checkDuplicateName = (name, excludeId = null) => {
+    return Boolean(findDuplicateProduct(name, excludeId));
+  };
+
   const openCreateModal = () => {
     setEditingProduct(null);
+    const firstSupplier = suppliersList[0] || null;
+    const defaultSupplierId = firstSupplier ? firstSupplier.id : '';
+    const supplierBrands = defaultSupplierId
+      ? brandsList.filter(b => Number(b.supplierId) === Number(defaultSupplierId))
+      : brandsList;
+    const defaultBrand = supplierBrands[0]?.brandName || '';
+
+    const parentCats = categories.filter(c => !c.parentId);
+    const firstParent = parentCats[0] || categories[0] || null;
+    const subCats = firstParent
+      ? categories.filter(c => Number(c.parentId) === Number(firstParent.categoryId))
+      : [];
+    const firstCat = subCats.length > 0 ? subCats[0] : firstParent;
+
+    const autoSku = generateSKU(firstCat?.categoryId || 1, defaultBrand, products.length + 1);
+
     setFormData({
-      sku: 'SKU-' + Math.floor(1000 + Math.random() * 9000),
+      sku: autoSku,
       productName: '',
-      categoryId: categories[0]?.categoryId || 1,
+      supplierId: defaultSupplierId,
+      brand: defaultBrand,
+      parentCategoryId: firstParent?.categoryId || '',
+      categoryId: firstCat?.categoryId || '',
       unit: 'Chai',
-      importPrice: '',
-      sellingPrice: '',
       minStock: 15,
       stockQuantity: 0,
       status: 'ACTIVE'
@@ -118,16 +177,23 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
 
   const openEditModal = (p) => {
     setEditingProduct(p);
+    const matchedBrand = brandsList.find(b => (b.brandName || '').toLowerCase() === (p.brand || '').toLowerCase());
+    const resolvedSupplierId = p.supplierId || matchedBrand?.supplierId || suppliersList[0]?.id || '';
+
+    const matchedCat = categories.find(c => Number(c.categoryId) === Number(p.categoryId));
+    const resolvedParentCatId = matchedCat?.parentId || p.parentCategoryId || matchedCat?.categoryId || '';
+
     setFormData({
       sku: p.sku,
       productName: p.productName,
+      supplierId: resolvedSupplierId,
+      brand: p.brand || '',
+      parentCategoryId: resolvedParentCatId,
       categoryId: p.categoryId,
       unit: p.unit || 'Chai',
-      importPrice: p.importPrice,
-      sellingPrice: p.sellingPrice,
-      minStock: p.minStock,
-      stockQuantity: p.stockQuantity,
-      status: p.status
+      minStock: p.minStock || 15,
+      stockQuantity: p.stockQuantity || 0,
+      status: 'ACTIVE'
     });
     setErrorMsg('');
     setIsModalOpen(true);
@@ -137,9 +203,37 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
     e.preventDefault();
     setSaving(true);
     setErrorMsg('');
+
+    if (!formData.supplierId) {
+      setErrorMsg('Vui lòng chọn Nhà cung cấp!');
+      setSaving(false);
+      return;
+    }
+    if (!formData.brand) {
+      setErrorMsg('Vui lòng chọn Nhãn hiệu thuộc nhà cung cấp đã chọn!');
+      setSaving(false);
+      return;
+    }
+    if (!formData.parentCategoryId || !formData.categoryId) {
+      setErrorMsg('Vui lòng chọn đầy đủ Phân loại ngành hàng và Danh mục sản phẩm!');
+      setSaving(false);
+      return;
+    }
+    if (!formData.productName || !formData.productName.trim()) {
+      setErrorMsg('Vui lòng nhập Tên mỹ phẩm!');
+      setSaving(false);
+      return;
+    }
+
+    const dupProd = findDuplicateProduct(formData.productName, editingProduct?.productId);
+
     try {
+      const selectedSup = suppliersList.find(s => Number(s.id) === Number(formData.supplierId));
       const payload = {
         ...formData,
+        supplierId: Number(formData.supplierId),
+        supplierName: selectedSup ? selectedSup.name : '',
+        status: 'ACTIVE', // Luôn luôn là Đang bán (ACTIVE) theo yêu cầu 11
         stockQuantity: editingProduct ? (Number(formData.stockQuantity) || 0) : 0
       };
       if (editingProduct) {
@@ -148,6 +242,12 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
         await warehouseService.createProduct(payload);
       }
       setIsModalOpen(false);
+      if (dupProd) {
+        setDuplicateNotice(
+          `Thông báo: Sản phẩm "${formData.productName.trim()}" trùng tên với mặt hàng đã có (${dupProd.sku}). Hệ thống vẫn ghi nhận với mã SKU riêng: ${formData.sku}.`
+        );
+        setTimeout(() => setDuplicateNotice(''), 8000);
+      }
       await loadProducts();
     } catch (err) {
       setErrorMsg(err.message || 'Có lỗi xảy ra khi lưu sản phẩm');
@@ -221,16 +321,13 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
       const matchCategory =
         !selectedCategory || String(p.categoryId) === String(selectedCategory);
 
-      // 3. Stock filter: Chỉ tính hàng sắp hết cho các sản phẩm đang kinh doanh (ACTIVE). Sản phẩm ngừng bán thì hết hàng không cảnh báo.
+      // 3. Stock filter: Chỉ tính hàng sắp hết cho các sản phẩm đang kinh doanh (ACTIVE).
       const matchStock =
         filterStock === 'all' ||
         (filterStock === 'low' && p.status === 'ACTIVE' && p.stockQuantity <= (p.minStock || 10));
 
-      // 4. Status filter (Tất cả, Đang bán, Ngừng bán)
-      const matchStatus =
-        filterStatus === 'all' ||
-        (filterStatus === 'ACTIVE' && p.status === 'ACTIVE') ||
-        (filterStatus === 'INACTIVE' && (p.status === 'INACTIVE' || p.status === 'DISCONTINUED'));
+      // 4. Brand filter (Lọc theo Thương hiệu)
+      const matchBrand = filterBrand === 'all' || p.brand === filterBrand;
 
       // 5. Price range filter
       let matchPrice = true;
@@ -245,7 +342,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
         matchPrice = price > 1000000;
       }
 
-      return matchKeyword && matchCategory && matchStock && matchStatus && matchPrice;
+      return matchKeyword && matchCategory && matchStock && matchBrand && matchPrice;
     })
     .sort((a, b) => {
       // 5. Sort options
@@ -283,10 +380,10 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-[#036666] tracking-tight flex items-center gap-2">
             <ButterflyLogo className="w-6 h-6 text-[#248277]" />
-            <span>Danh Mục Sản Phẩm</span>
+            <span>Sản Phẩm</span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Quản lý thông tin sản phẩm, phân loại ngành hàng và chính sách giá bán
+            Quản lý thông tin mỹ phẩm, thương hiệu, phân loại ngành hàng và lưu trữ kho
           </p>
         </div>
 
@@ -305,6 +402,22 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
           </div>
         )}
       </div>
+
+      {duplicateNotice && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-xs animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{duplicateNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDuplicateNotice('')}
+            className="text-amber-700 hover:text-amber-950 font-bold text-xs px-2 py-0.5 rounded hover:bg-amber-100 cursor-pointer"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
 
       {/* KPI Stats Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -376,23 +489,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
         </div>
       )}
 
-      {/* Alert Filter Banner: Đang lọc sản phẩm Ngừng bán */}
-      {filterStatus === 'INACTIVE' && (
-        <div className="p-3 bg-slate-50 border border-slate-200 text-slate-800 rounded-xl flex items-center justify-between gap-3 text-xs shadow-2xs">
-          <div className="flex items-center gap-2">
-            <XCircle className="w-4 h-4 text-slate-500 shrink-0" />
-            <span>
-              Đang lọc: <strong>Sản phẩm ngừng bán ({filteredProducts.length})</strong>
-            </span>
-          </div>
-          <button
-            onClick={() => setFilterStatus('all')}
-            className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 font-semibold rounded-lg border border-slate-200 transition-colors cursor-pointer shrink-0"
-          >
-            ✕ Bỏ lọc
-          </button>
-        </div>
-      )}
+
 
       {/* Thanh Chọn Nhanh Danh Mục Sản Phẩm (Bấm vào từng danh mục để xem sản phẩm riêng) */}
       <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-sm space-y-2.5">
@@ -510,32 +607,20 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
             Lọc theo:
           </span>
 
-          {/* 1. Lọc theo Trạng thái kinh doanh */}
+          {/* 1. Lọc theo Thương hiệu mỹ phẩm */}
           <CustomSelect
-            value={filterStatus}
-            onChange={(val) => setFilterStatus(val)}
+            value={filterBrand}
+            onChange={(val) => setFilterBrand(val)}
             options={[
-              { value: 'all', label: `🔘 Tất cả trạng thái (${products.length})` },
-              { value: 'ACTIVE', label: `🟢 Đang bán (${countActive})` },
-              { value: 'INACTIVE', label: `🔴 Ngừng bán / Tạm ngưng (${countInactive})` }
+              { value: 'all', label: '🏷️ Tất cả thương hiệu' },
+              ...Array.from(new Set(products.map(p => p.brand).filter(Boolean))).map(b => ({
+                value: b,
+                label: `Thương hiệu ${b}`
+              }))
             ]}
-            className="w-56"
+            className="w-52"
             rounded="rounded-2xl"
           />
-
-          {/* Nút lọc nhanh sản phẩm Ngừng bán */}
-          <button
-            onClick={() => setFilterStatus(filterStatus === 'INACTIVE' ? 'all' : 'INACTIVE')}
-            className={`px-3 py-2 rounded-2xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs ${
-              filterStatus === 'INACTIVE'
-                ? 'bg-rose-600 text-white shadow-xs'
-                : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
-            }`}
-            title="Lọc nhanh danh sách các mặt hàng đã ngừng bán"
-          >
-            <XCircle className="w-3.5 h-3.5" />
-            <span>Xem SP Ngừng bán ({countInactive})</span>
-          </button>
 
           {/* 2. Lọc theo Giá bán */}
           <CustomSelect
@@ -581,13 +666,13 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
             rounded="rounded-2xl"
           />
 
-          {(keyword || selectedCategory || filterStock !== 'all' || filterStatus !== 'all' || priceRange !== 'all') && (
+          {(keyword || selectedCategory || filterStock !== 'all' || filterBrand !== 'all' || priceRange !== 'all') && (
             <button
               onClick={() => {
                 setKeyword('');
                 setSelectedCategory('');
                 setFilterStock('all');
-                setFilterStatus('all');
+                setFilterBrand('all');
                 setPriceRange('all');
                 setSortBy('name_asc');
               }}
@@ -606,10 +691,10 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
             <thead className="bg-slate-50/80 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-200">
               <tr>
                 <th className="py-3.5 px-4">SKU / Sản phẩm</th>
+                <th className="py-3.5 px-3">Thương hiệu</th>
                 <th className="py-3.5 px-3">Danh mục</th>
                 <th className="py-3.5 px-3 text-center">ĐVT</th>
-                <th className="py-3.5 px-3 text-right">Giá nhập</th>
-                <th className="py-3.5 px-3 text-right">Giá bán</th>
+                <th className="py-3.5 px-3 text-right">Giá vốn nhập</th>
                 <th className="py-3.5 px-3 text-center">Tồn kho</th>
                 <th className="py-3.5 px-3 text-center">Trạng thái</th>
                 {canManage && <th className="py-3.5 px-4 text-center">Thao tác</th>}
@@ -625,13 +710,12 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
               ) : filteredProducts.length === 0 ? (
                 <tr>
                   <td colSpan={canManage ? 8 : 7} className="py-12 text-center text-slate-400">
-                    Không tìm thấy sản phẩm nào phù hợp với bộ lọc giá / tên
+                    Không tìm thấy sản phẩm nào phù hợp với bộ lọc
                   </td>
                 </tr>
               ) : (
                 filteredProducts.map((p) => {
-                  const isInactive = p.status === 'INACTIVE' || p.status === 'DISCONTINUED';
-                  const isLow = !isInactive && p.stockQuantity <= (p.minStock || 10);
+                  const isLow = p.stockQuantity <= (p.minStock || 10);
                   return (
                     <tr key={p.productId} className="hover:bg-slate-50/70 transition-colors">
                       {/* Name & SKU */}
@@ -651,9 +735,21 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                         </div>
                       </td>
 
+                      {/* Brand */}
+                      <td className="py-3.5 px-3 font-bold text-[#036666]">
+                        {p.brand || 'Khác'}
+                      </td>
+
                       {/* Category */}
                       <td className="py-3.5 px-3 font-medium text-slate-600">
-                        {p.categoryName || 'Mỹ phẩm'}
+                        {p.parentCategoryName ? (
+                          <div className="flex flex-col">
+                            <span className="text-[10px] text-slate-400">{p.parentCategoryName}</span>
+                            <span>{p.categoryName}</span>
+                          </div>
+                        ) : (
+                          p.categoryName || 'Mỹ phẩm'
+                        )}
                       </td>
 
                       {/* Unit */}
@@ -661,26 +757,17 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                         {p.unit || 'Chai'}
                       </td>
 
-                      {/* Import Price */}
-                      <td className="py-3.5 px-3 text-right font-medium text-slate-600">
+                      {/* Import Price (Giá vốn) */}
+                      <td className="py-3.5 px-3 text-right font-bold text-[#248277]">
                         {formatVND(p.importPrice)}
-                      </td>
-
-                      {/* Selling Price */}
-                      <td className="py-3.5 px-3 text-right font-black text-slate-900 text-sm">
-                        {formatVND(p.sellingPrice)}
                       </td>
 
                       {/* Stock Quantity & State */}
                       <td className="py-3.5 px-3 text-center">
                         <div className="inline-flex flex-col items-center">
-                          {isInactive ? (
-                            <span className="font-semibold text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
-                              Ngừng bán
-                            </span>
-                          ) : p.stockQuantity === 0 ? (
+                          {p.stockQuantity === 0 ? (
                             <span className="font-bold text-xs px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                              Hết hàng
+                              Hết hàng (0)
                             </span>
                           ) : isLow ? (
                             <span className="font-bold text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
@@ -694,33 +781,12 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                         </div>
                       </td>
 
-                      {/* Trạng thái kinh doanh */}
+                      {/* Trạng thái kinh doanh: Luôn là Đang bán */}
                       <td className="py-3.5 px-3 text-center">
-                        {p.status === 'ACTIVE' ? (
-                          <button
-                            type="button"
-                            onClick={() => canManage && handleToggleStatus(p)}
-                            title={canManage ? "Chuyển sang Ngừng bán" : undefined}
-                            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 transition-all ${
-                              canManage ? 'hover:bg-emerald-100 cursor-pointer shadow-2xs' : ''
-                            }`}
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                            <span>Đang bán</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => canManage && handleToggleStatus(p)}
-                            title={canManage ? "Mở bán lại" : undefined}
-                            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-300 transition-all ${
-                              canManage ? 'hover:bg-slate-200 cursor-pointer shadow-2xs' : ''
-                            }`}
-                          >
-                            <XCircle className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Ngừng bán</span>
-                          </button>
-                        )}
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 shadow-2xs">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>Đang bán</span>
+                        </span>
                       </td>
 
                       {/* Actions for MANAGER & ADMIN */}
@@ -768,45 +834,187 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
             </div>
           )}
 
+          {/* Mã SKU */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Mã SKU</label>
+            <input
+              type="text"
+              readOnly
+              value={formData.sku}
+              placeholder="SKU-CAT-BRAND-V1"
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-mono font-bold text-[#036666] uppercase cursor-not-allowed select-all"
+            />
+          </div>
+
+          {/* Nhà cung cấp & Nhãn hiệu thuộc nhà cung cấp đó */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Mã SKU *</label>
-              <input
-                type="text"
-                required
-                value={formData.sku}
-                onChange={(e) => setFormData({ ...formData, sku: e.target.value.toUpperCase() })}
-                placeholder="VD: SKU-LAROCHE-B5"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono uppercase focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Danh mục phân loại *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Nhà cung cấp *</label>
               <CustomSelect
-                value={formData.categoryId}
-                onChange={(val) => setFormData({ ...formData, categoryId: val })}
-                options={categories.map((c) => ({ value: c.categoryId, label: c.categoryName }))}
-                placeholder="-- Chọn danh mục mỹ phẩm --"
+                value={formData.supplierId}
+                onChange={(val) => {
+                  const supplierBrands = brandsList.filter(b => Number(b.supplierId) === Number(val));
+                  const nextBrand = supplierBrands[0]?.brandName || '';
+                  const newSku = editingProduct ? formData.sku : generateSKU(formData.categoryId, nextBrand, products.length + 1);
+                  setFormData({
+                    ...formData,
+                    supplierId: val,
+                    brand: nextBrand,
+                    sku: newSku
+                  });
+                }}
+                options={suppliersList.map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                  sublabel: s.supplierCode
+                }))}
+                placeholder="-- Chọn nhà cung cấp --"
                 required={true}
                 rounded="rounded-2xl"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Nhãn hiệu (Thương hiệu) *</label>
+              {(() => {
+                const availableBrands = formData.supplierId
+                  ? brandsList.filter(b => Number(b.supplierId) === Number(formData.supplierId))
+                  : [];
+                return (
+                  <CustomSelect
+                    value={formData.brand}
+                    disabled={!formData.supplierId || availableBrands.length === 0}
+                    onChange={(val) => {
+                      const newSku = editingProduct ? formData.sku : generateSKU(formData.categoryId, val, products.length + 1);
+                      setFormData({
+                        ...formData,
+                        brand: val,
+                        sku: newSku
+                      });
+                    }}
+                    options={availableBrands.map((b) => ({
+                      value: b.brandName,
+                      label: b.brandName,
+                      sublabel: b.brandCode ? `${b.brandCode}${b.country ? ' • ' + b.country : ''}` : b.country
+                    }))}
+                    placeholder={
+                      !formData.supplierId
+                        ? '-- Chọn nhà cung cấp trước --'
+                        : availableBrands.length === 0
+                        ? '-- NCC chưa có nhãn hiệu --'
+                        : '-- Chọn nhãn hiệu --'
+                    }
+                    required={true}
+                    rounded="rounded-2xl"
+                  />
+                );
+              })()}
+            </div>
           </div>
 
+          {/* Phân loại ngành hàng & Danh mục sản phẩm */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Phân loại ngành hàng *</label>
+              <CustomSelect
+                value={formData.parentCategoryId}
+                onChange={(val) => {
+                  const subCats = categories.filter(c => Number(c.parentId) === Number(val));
+                  const nextCatId = subCats.length > 0 ? subCats[0].categoryId : val;
+                  const newSku = editingProduct ? formData.sku : generateSKU(nextCatId, formData.brand, products.length + 1);
+                  setFormData({
+                    ...formData,
+                    parentCategoryId: val,
+                    categoryId: nextCatId,
+                    sku: newSku
+                  });
+                }}
+                options={categories
+                  .filter((c) => !c.parentId)
+                  .map((c) => ({
+                    value: c.categoryId,
+                    label: c.categoryName,
+                    sublabel: c.categoryCode
+                  }))}
+                placeholder="-- Chọn ngành hàng --"
+                required={true}
+                rounded="rounded-2xl"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Danh mục sản phẩm *</label>
+              {(() => {
+                const subCats = formData.parentCategoryId
+                  ? categories.filter(c => Number(c.parentId) === Number(formData.parentCategoryId))
+                  : [];
+                const parentObj = categories.find(c => Number(c.categoryId) === Number(formData.parentCategoryId));
+                const categoryOptions = subCats.length > 0 ? subCats : (parentObj ? [parentObj] : []);
+
+                return (
+                  <CustomSelect
+                    value={formData.categoryId}
+                    disabled={!formData.parentCategoryId}
+                    onChange={(val) => {
+                      const newSku = editingProduct ? formData.sku : generateSKU(val, formData.brand, products.length + 1);
+                      setFormData({
+                        ...formData,
+                        categoryId: val,
+                        sku: newSku
+                      });
+                    }}
+                    options={categoryOptions.map((c) => ({
+                      value: c.categoryId,
+                      label: c.categoryName,
+                      sublabel: c.categoryCode
+                    }))}
+                    placeholder={!formData.parentCategoryId ? '-- Chọn ngành hàng trước --' : '-- Chọn danh mục sản phẩm --'}
+                    required={true}
+                    rounded="rounded-2xl"
+                  />
+                );
+              })()}
+            </div>
+          </div>
+
+          {/* Tên mỹ phẩm kèm thông báo trùng lặp (Chỉ thông báo cảnh báo, vẫn cho phép tạo) */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Tên mỹ phẩm *</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-slate-700">Tên mỹ phẩm *</label>
+              {checkDuplicateName(formData.productName, editingProduct?.productId) && (
+                <span className="text-[11px] font-bold text-amber-600 flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Trùng tên sản phẩm đã có trong kho!
+                </span>
+              )}
+            </div>
             <input
               type="text"
               required
               value={formData.productName}
               onChange={(e) => setFormData({ ...formData, productName: e.target.value })}
               placeholder="VD: Serum Phục Hồi Da La Roche-Posay Hyalu B5 30ml"
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-medium"
+              className={`w-full px-3.5 py-2.5 rounded-2xl bg-white border text-xs font-medium focus:ring-2 transition-all ${
+                checkDuplicateName(formData.productName, editingProduct?.productId)
+                  ? 'border-amber-400 ring-2 ring-amber-500/20 text-slate-900'
+                  : 'border-slate-200 focus:ring-[#248277]/20 focus:border-[#248277]'
+              }`}
             />
+            {(() => {
+              const dup = findDuplicateProduct(formData.productName, editingProduct?.productId);
+              if (!dup) return null;
+              return (
+                <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium flex items-start gap-2 animate-in fade-in">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Thông báo:</strong> Tên sản phẩm <strong>"{dup.productName}"</strong> đã có trong kho (Mã SKU hiện có: <code>{dup.sku}</code>). Nếu bạn tiếp tục lưu, hệ thống vẫn cho phép tạo với mã SKU mới <code>{formData.sku}</code>.
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Đơn vị tính</label>
               <input
@@ -819,42 +1027,21 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Giá nhập (VNĐ) *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Cảnh báo tồn tối thiểu (Min)</label>
               <input
                 type="number"
-                required
                 min="0"
-                value={formData.importPrice}
-                onChange={(e) => setFormData({ ...formData, importPrice: e.target.value })}
-                placeholder="VD: 680000"
+                value={formData.minStock}
+                onChange={(e) => setFormData({ ...formData, minStock: e.target.value })}
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Giá bán lẻ (VNĐ) *</label>
-              <input
-                type="number"
-                required
-                min="0"
-                value={formData.sellingPrice}
-                onChange={(e) => setFormData({ ...formData, sellingPrice: e.target.value })}
-                placeholder="VD: 890000"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-bold"
               />
             </div>
           </div>
 
+          {/* Trạng thái & Tồn kho tự động */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
-                <span>Số lượng tồn kho</span>
-                {!editingProduct && (
-                  <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                    Khởi tạo: 0
-                  </span>
-                )}
-              </label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Số lượng tồn kho</label>
               <input
                 type="number"
                 disabled
@@ -862,39 +1049,15 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                 value={editingProduct ? (formData.stockQuantity || 0) : 0}
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-600 cursor-not-allowed select-none"
               />
-              <p className="text-[10px] text-slate-400 mt-1 italic">
-                {!editingProduct
-                  ? "🔒 Tồn kho ban đầu cố định = 0. Số lượng chỉ tăng khi lập Phiếu Nhập Kho kèm Lô & Hạn sử dụng (FEFO)."
-                  : "🔒 Số lượng tồn kho được quản lý tự động qua Phiếu Nhập / Phiếu Xuất kho."}
-              </p>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Trạng thái kinh doanh *</label>
-              <CustomSelect
-                value={formData.status}
-                onChange={(val) => setFormData({ ...formData, status: val })}
-                options={[
-                  { value: 'ACTIVE', label: '🟢 Đang bán (Kinh doanh bình thường)' },
-                  { value: 'INACTIVE', label: '🔴 Ngừng bán (Tạm ngưng kinh doanh)' }
-                ]}
-                placeholder="-- Trạng thái --"
-                required={true}
-                rounded="rounded-2xl"
-              />
+              <label className="block text-xs font-bold text-slate-700 mb-1">Trạng thái kinh doanh</label>
+              <div className="w-full px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>Đang kinh doanh</span>
+              </div>
             </div>
-          </div>
-
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Cảnh báo tồn tối thiểu (Min)</label>
-            <input
-              type="number"
-              min="0"
-              value={formData.minStock}
-              onChange={(e) => setFormData({ ...formData, minStock: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
-            />
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
