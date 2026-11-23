@@ -2,6 +2,7 @@ package Group5.WarehouseManagement.Entity;
 
 import java.time.LocalDate;
 
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -18,7 +19,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "batches")
+@Table(name = "batches", uniqueConstraints = @UniqueConstraint(columnNames = {"product_id","batch_code"}))
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Batch {
 
@@ -27,7 +28,7 @@ public class Batch {
     @Column(name = "batch_id")
     private Long batchId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
 
@@ -39,4 +40,8 @@ public class Batch {
 
     @Column(name = "expiry_date")
     private LocalDate expiryDate;
+
+    @Column(name = "quantity")
+    @Builder.Default
+    private Integer quantity = 0;
 }

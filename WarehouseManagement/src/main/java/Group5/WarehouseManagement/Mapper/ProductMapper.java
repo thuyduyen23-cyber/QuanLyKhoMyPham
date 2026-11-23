@@ -1,4 +1,4 @@
-package Group5.WarehouseManagement.Mapper;
+/*package Group5.WarehouseManagement.Mapper;
 
 import org.springframework.stereotype.Component;
  
@@ -11,7 +11,7 @@ import Group5.WarehouseManagement.Entity.StorageLocation;
 @Component
 public class ProductMapper {
     /** Category và StorageLocation do Service tra cứu rồi truyền vào (location có thể null). */
-    public Product toEntity(ProductRequest request, Category category, StorageLocation location) {
+    /*public Product toEntity(ProductRequest request, Category category, StorageLocation location) {
         Product product = new Product();
         updateEntity(product, request, category, location);
         return product;
@@ -50,4 +50,4 @@ public class ProductMapper {
                 .status(product.getStatus())
                 .build();
     }
-}
+}*/

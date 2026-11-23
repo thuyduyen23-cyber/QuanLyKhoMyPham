@@ -22,6 +22,9 @@ public interface UserService {
     /** Phân quyền nhanh: chỉ đổi role (ADMIN, MANAGER, STAFF). */
     UserResponse changeRole(Long id, String role);
 
+    /** Cập nhật thông tin của chính mình (Họ tên, SĐT, CCCD, Email, Mật khẩu nếu có). */
+    UserResponse updateProfile(String username, Group5.WarehouseManagement.DTO.Request.ProfileUpdateRequest request);
+
     /** @param currentUsername tài khoản đang thao tác, dùng để chặn tự xóa chính mình. */
     void delete(Long id, String currentUsername);
 }

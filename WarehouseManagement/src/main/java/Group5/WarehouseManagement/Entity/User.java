@@ -29,6 +29,9 @@ public class User {
     @Column(name = "username", unique = true, nullable = false)
     private String username;
 
+    @Column(name = "staff_code", length = 30)
+    private String staffCode;
+
     @Column(name = "password", nullable = false)
     private String password;
 
@@ -43,6 +46,12 @@ public class User {
 
     @Column(name = "phone_number", length = 20)
     private String phoneNumber;
+
+    @Column(name = "citizen_id", length = 20)
+    private String citizenId;
+
+    @Column(name = "email", length = 100)
+    private String email;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "branch_id")

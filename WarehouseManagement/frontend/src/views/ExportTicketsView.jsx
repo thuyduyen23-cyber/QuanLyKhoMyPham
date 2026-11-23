@@ -1,0 +1,1013 @@
+import React, { useState, useEffect } from 'react';
+import {
+  ArrowUpFromLine,
+  Plus,
+  Eye,
+  Printer,
+  Trash,
+  AlertTriangle,
+  Building,
+  Calendar,
+  CheckCircle2,
+  Search,
+  BarChart3,
+  FileText,
+  PackageCheck,
+  DollarSign,
+  TrendingUp,
+  Package
+} from 'lucide-react';
+import { warehouseService } from '../services/warehouseService';
+import { useAuth } from '../context/AuthContext';
+import Modal from '../components/Modal';
+import CustomSelect from '../components/CustomSelect';
+
+export default function ExportTicketsView({ onSelectTicketForPrint }) {
+  const { user } = useAuth();
+  const [tickets, setTickets] = useState([]);
+  const [branches, setBranches] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [batches, setBatches] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Filters & Thống kê
+  const currentYear = new Date().getFullYear();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMonth, setSelectedMonth] = useState('ALL');
+  const [selectedYear, setSelectedYear] = useState(String(currentYear));
+  const [selectedBranch, setSelectedBranch] = useState('ALL');
+  const [selectedExportType, setSelectedExportType] = useState('ALL');
+
+  // Modal Create
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [branchId, setBranchId] = useState('');
+  const [targetBranchId, setTargetBranchId] = useState('');
+  const [exportType, setExportType] = useState('SALE');
+  const [notes, setNotes] = useState('');
+  const [details, setDetails] = useState([
+    {
+      productId: '',
+      batchId: '',
+      quantity: 10,
+      unitPrice: 890000
+    }
+  ]);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [successNotice, setSuccessNotice] = useState('');
+
+  // Modal View Details
+  const [selectedTicket, setSelectedTicket] = useState(null);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [tRes, bRes, pRes, batchRes] = await Promise.all([
+        warehouseService.getExportTickets(),
+        warehouseService.getBranches(),
+        warehouseService.getProducts(),
+        warehouseService.getBatches()
+      ]);
+      setTickets(tRes.tickets);
+      setBranches(bRes.branches);
+      setProducts(pRes.products);
+      setBatches(batchRes.batches);
+
+      if (bRes.branches.length > 0) setBranchId(bRes.branches[0].branchId);
+      if (bRes.branches.length > 1) setTargetBranchId(bRes.branches[1].branchId);
+      if (pRes.products.length > 0) {
+        const prod = pRes.products[0];
+        const pBatches = batchRes.batches.filter(b => b.productId === prod.productId);
+        setDetails([
+          {
+            productId: prod.productId,
+            batchId: pBatches[0]?.batchId || '',
+            quantity: 5,
+            unitPrice: prod.sellingPrice || 100000
+          }
+        ]);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const addLine = () => {
+    const p = products[0];
+    const pBatches = batches.filter(b => b.productId === p?.productId);
+    setDetails([
+      ...details,
+      {
+        productId: p ? p.productId : '',
+        batchId: pBatches[0]?.batchId || '',
+        quantity: 5,
+        unitPrice: p ? p.sellingPrice || 100000 : 100000
+      }
+    ]);
+  };
+
+  const removeLine = (index) => {
+    if (details.length <= 1) return;
+    setDetails(details.filter((_, idx) => idx !== index));
+  };
+
+  const updateLine = (index, field, value) => {
+    const next = [...details];
+    next[index][field] = value;
+    if (field === 'productId') {
+      const p = products.find(item => item.productId === Number(value));
+      const pBatches = batches.filter(b => b.productId === Number(value));
+      if (p) {
+        next[index].unitPrice = p.sellingPrice || 0;
+        next[index].batchId = pBatches[0]?.batchId || '';
+      }
+    }
+    setDetails(next);
+  };
+
+  const handleSplitBatchLine = (idx, selectedBatch) => {
+    const currentLine = details[idx];
+    const excessQty = Number(currentLine.quantity) - Number(selectedBatch.quantity);
+    if (excessQty <= 0) return;
+
+    const next = [...details];
+    // Dòng hiện tại nhận đủ số lượng tồn khả dụng của lô này
+    next[idx] = {
+      ...currentLine,
+      quantity: selectedBatch.quantity
+    };
+
+    // Tìm các lô tiếp theo còn hạn có tồn kho của sản phẩm này
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const candidateBatches = batches
+      .filter(b => b.productId === Number(currentLine.productId)
+        && b.batchId !== selectedBatch.batchId
+        && (exportType === 'DISPOSAL' ? (b.expiryDate && new Date(b.expiryDate) < today) : (!b.expiryDate || new Date(b.expiryDate) >= today))
+        && (b.quantity || 0) > 0)
+      .sort((a, b) => new Date(a.expiryDate || '2099-12-31') - new Date(b.expiryDate || '2099-12-31'));
+
+    const nextBatch = candidateBatches[0];
+
+    // Thêm dòng mới cho số lượng còn lại
+    next.splice(idx + 1, 0, {
+      productId: currentLine.productId,
+      batchId: nextBatch ? nextBatch.batchId : '',
+      quantity: excessQty,
+      unitPrice: currentLine.unitPrice
+    });
+
+    setDetails(next);
+    setSuccessNotice(`⚡ Đã tự động tách 2 dòng: Lô [${selectedBatch.batchCode}] (${selectedBatch.quantity}) và Lô [${nextBatch ? nextBatch.batchCode : 'FEFO tiếp theo'}] (${excessQty})!`);
+    setTimeout(() => setSuccessNotice(''), 5000);
+  };
+
+  const calculateTotal = () => {
+    return details.reduce((sum, d) => sum + (Number(d.quantity) || 0) * (Number(d.unitPrice) || 0), 0);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setErrorMsg('');
+
+    if (exportType === 'TRANSFER') {
+      if (!targetBranchId) {
+        setErrorMsg('Vui lòng chọn chi nhánh tiếp nhận hàng khi xuất luân chuyển nội bộ!');
+        setSaving(false);
+        return;
+      }
+      if (Number(targetBranchId) === Number(branchId)) {
+        setErrorMsg('Chi nhánh tiếp nhận phải khác với chi nhánh xuất hàng!');
+        setSaving(false);
+        return;
+      }
+    }
+
+    try {
+      const payload = {
+        branchId: Number(branchId),
+        targetBranchId: exportType === 'TRANSFER' ? Number(targetBranchId) : null,
+        exportType,
+        notes,
+        details: details.map(d => ({
+          productId: Number(d.productId),
+          batchId: d.batchId ? Number(d.batchId) : null,
+          quantity: Number(d.quantity),
+          unitPrice: Number(d.unitPrice)
+        }))
+      };
+      const res = await warehouseService.createExportTicket(payload, user);
+      setIsModalOpen(false);
+      setSuccessNotice(`Lập phiếu xuất kho #${res.receiptId} thành công! Số lượng hàng hóa trong kho đã được trừ giảm tương ứng.`);
+      setTimeout(() => setSuccessNotice(''), 6000);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Lỗi khi lập phiếu xuất kho');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const formatVND = (num) => {
+    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
+  };
+
+  // Lọc phiếu xuất theo Tháng, Năm, Điểm kho, Loại xuất, Từ khóa
+  const filteredTickets = tickets.filter((t) => {
+    const d = new Date(t.receiptDate);
+    const ticketMonth = d.getMonth() + 1; // 1..12
+    const ticketYear = d.getFullYear();
+
+    const matchMonth = selectedMonth === 'ALL' || ticketMonth === Number(selectedMonth);
+    const matchYear = selectedYear === 'ALL' || ticketYear === Number(selectedYear);
+    const matchBranch = selectedBranch === 'ALL' || String(t.branchId) === String(selectedBranch);
+    const matchExportType = selectedExportType === 'ALL' || t.exportType === selectedExportType;
+
+    const q = searchQuery.toLowerCase().trim();
+    const matchQuery =
+      !q ||
+      String(t.receiptId).includes(q) ||
+      t.branchName?.toLowerCase().includes(q) ||
+      t.employeeName?.toLowerCase().includes(q) ||
+      t.notes?.toLowerCase().includes(q) ||
+      t.details?.some(
+        (line) =>
+          line.productName?.toLowerCase().includes(q) ||
+          line.sku?.toLowerCase().includes(q) ||
+          line.batchCode?.toLowerCase().includes(q)
+      );
+
+    return matchMonth && matchYear && matchBranch && matchExportType && matchQuery;
+  });
+
+  // Thống kê lịch sử xuất kho theo tuỳ chọn Tháng, Năm, Điểm kho, Loại xuất
+  const statsTotalTickets = filteredTickets.length;
+  const statsTotalAmount = filteredTickets.reduce((sum, t) => sum + (Number(t.totalAmount) || 0), 0);
+  const statsTotalQuantity = filteredTickets.reduce((sum, t) => {
+    const qty = t.totalQuantity || t.details?.reduce((s, line) => s + (Number(line.quantity) || 0), 0) || 0;
+    return sum + qty;
+  }, 0);
+
+  // Thống kê theo loại hình xuất kho trong kỳ lọc
+  const exportTypeMap = {
+    SALE: { name: 'Bán lẻ / Đại lý (Thương mại)', count: 0, total: 0, quantity: 0, color: 'text-[#036666]', bg: 'bg-[#E8F8F0] border-[#BDEFD4]' },
+    TRANSFER: { name: 'Luân chuyển chi nhánh (Nội bộ)', count: 0, total: 0, quantity: 0, color: 'text-purple-700', bg: 'bg-purple-50 border-purple-200' },
+    DISPOSAL: { name: 'Xuất hủy tiêu chuẩn (Hỏng/Hết hạn)', count: 0, total: 0, quantity: 0, color: 'text-rose-700', bg: 'bg-rose-50 border-rose-200' },
+    RETURN_SUPPLIER: { name: 'Xuất trả Nhà cung cấp', count: 0, total: 0, quantity: 0, color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' }
+  };
+
+  filteredTickets.forEach((t) => {
+    const type = t.exportType || 'SALE';
+    if (!exportTypeMap[type]) {
+      exportTypeMap[type] = { name: type, count: 0, total: 0, quantity: 0, color: 'text-slate-700', bg: 'bg-slate-50 border-slate-200' };
+    }
+    exportTypeMap[type].count += 1;
+    exportTypeMap[type].total += Number(t.totalAmount) || 0;
+    exportTypeMap[type].quantity += Number(t.totalQuantity) || t.details?.reduce((s, line) => s + (Number(line.quantity) || 0), 0) || 0;
+  });
+
+  const exportTypeStatsList = Object.entries(exportTypeMap)
+    .filter(([_, data]) => data.count > 0)
+    .map(([key, data]) => ({ key, ...data }));
+
+  // Thống kê theo chi nhánh xuất kho phát sinh trong kỳ
+  const branchStatsMap = {};
+  filteredTickets.forEach((t) => {
+    const bName = t.branchName || 'Kho Tổng';
+    if (!branchStatsMap[bName]) {
+      branchStatsMap[bName] = { count: 0, total: 0, quantity: 0 };
+    }
+    branchStatsMap[bName].count += 1;
+    branchStatsMap[bName].total += Number(t.totalAmount) || 0;
+    branchStatsMap[bName].quantity += Number(t.totalQuantity) || t.details?.reduce((s, line) => s + (Number(line.quantity) || 0), 0) || 0;
+  });
+  const branchStatsList = Object.entries(branchStatsMap).map(([name, data]) => ({
+    name,
+    count: data.count,
+    total: data.total,
+    quantity: data.quantity
+  }));
+
+  return (
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight flex items-center gap-2">
+            <ArrowUpFromLine className="w-6 h-6 text-[#248277]" />
+            <span>Điều Phối Xuất Kho & Luân Chuyển Phân Phối</span>
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Xuất thương mại kênh bán lẻ, phân phối đại lý, luân chuyển đa kho và xuất hủy tiêu chuẩn theo nguyên tắc FEFO
+          </p>
+        </div>
+
+        <button
+          onClick={() => {
+            setErrorMsg('');
+            setIsModalOpen(true);
+          }}
+          className="flex items-center justify-center gap-2 px-5 py-2.5 bg-gradient-to-r from-[#248277] to-[#14746F] hover:from-[#14746F] hover:to-[#036666] text-white rounded-2xl text-xs font-bold shadow-md shadow-[#248277]/20 transition-all shrink-0 active:scale-95 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Khởi Tạo Phiếu Xuất</span>
+        </button>
+      </div>
+
+      {/* Thông báo cập nhật tồn kho khi xuất kho */}
+      {successNotice && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-medium flex items-center gap-3 shadow-sm animate-in fade-in duration-200">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          <span>{successNotice}</span>
+        </div>
+      )}
+
+      {/* BỘ LỌC ĐIỀU PHỐI XUẤT KHO: THÁNG / NĂM / ĐIỂM KHO / MỤC ĐÍCH XUẤT */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+          {/* Search Input */}
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Tìm theo mã phiếu (#201), kho xuất, người lập, sản phẩm, ghi chú..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+            />
+          </div>
+
+          {/* Quick Selects: Tháng, Năm, Điểm Kho, Loại Xuất */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Chọn Tháng */}
+            <div className="w-[155px]">
+              <CustomSelect
+                value={selectedMonth}
+                onChange={setSelectedMonth}
+                options={[
+                  { value: 'ALL', label: '🗓️ Tất cả các tháng' },
+                  ...Array.from({ length: 12 }, (_, i) => ({
+                    value: String(i + 1),
+                    label: `Tháng ${i + 1}`,
+                  })),
+                ]}
+                rounded="rounded-2xl"
+                buttonClassName="py-2 px-3 bg-white border-[#BDEFD4] text-[#036666] font-medium"
+                searchable={false}
+              />
+            </div>
+
+            {/* Chọn Năm */}
+            <div className="w-[140px]">
+              <CustomSelect
+                value={selectedYear}
+                onChange={setSelectedYear}
+                options={[
+                  { value: 'ALL', label: 'Tất cả các năm' },
+                  { value: '2024', label: 'Năm 2024' },
+                  { value: '2025', label: 'Năm 2025' },
+                  { value: '2026', label: 'Năm 2026' },
+                  { value: '2027', label: 'Năm 2027' },
+                ]}
+                rounded="rounded-2xl"
+                buttonClassName="py-2 px-3 bg-white border-[#BDEFD4] text-[#036666] font-medium"
+                searchable={false}
+              />
+            </div>
+
+            {/* Chọn Điểm Kho Xuất */}
+            <div className="min-w-[190px] max-w-[230px]">
+              <CustomSelect
+                value={selectedBranch}
+                onChange={setSelectedBranch}
+                options={[
+                  { value: 'ALL', label: '🏬 Tất cả điểm kho' },
+                  ...branches.map((b) => ({ value: String(b.branchId), label: b.branchName })),
+                ]}
+                rounded="rounded-2xl"
+                buttonClassName="py-2 px-3 bg-white border-[#BDEFD4] text-[#036666] font-medium"
+                searchable={branches.length > 5}
+              />
+            </div>
+
+            {/* Chọn Loại Xuất / Mục Đích */}
+            <div className="min-w-[170px] max-w-[220px]">
+              <CustomSelect
+                value={selectedExportType}
+                onChange={setSelectedExportType}
+                options={[
+                  { value: 'ALL', label: '📦 Tất cả loại xuất' },
+                  { value: 'SALE', label: '🛍️ Bán lẻ / Đại lý' },
+                  { value: 'TRANSFER', label: '🔄 Luân chuyển kho' },
+                  { value: 'DISPOSAL', label: '⚠️ Xuất hủy tiêu chuẩn' },
+                  { value: 'RETURN_SUPPLIER', label: '↩️ Trả nhà cung cấp' },
+                ]}
+                rounded="rounded-2xl"
+                buttonClassName="py-2 px-3 bg-white border-[#BDEFD4] text-[#036666] font-medium"
+                searchable={false}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* KHỐI THỐNG KÊ ĐIỀU PHỐI XUẤT KHO THEO THÁNG & NĂM */}
+      <div className="bg-gradient-to-br from-[#248277]/10 via-[#56AB91]/5 to-white p-5 rounded-2xl border border-[#BDEFD4] shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#BDEFD4]/70 pb-3">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-[#248277]" />
+            <h3 className="font-bold text-sm text-slate-800">
+              Thống Kê Điều Phối Xuất Kho{' '}
+              <span className="text-[#036666]">
+                {selectedMonth === 'ALL' ? 'Toàn bộ các tháng' : `Tháng ${selectedMonth}`},{' '}
+                {selectedYear === 'ALL' ? 'Tất cả các năm' : `Năm ${selectedYear}`}
+              </span>
+            </h3>
+          </div>
+          <span className="text-xs text-slate-500">
+            Dữ liệu tổng hợp thực tế từ các phiếu xuất kho và luân chuyển hàng hóa
+          </span>
+        </div>
+
+        {/* 4 Cards Thống Kê */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-sm">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase">Số phiếu xuất</span>
+              <FileText className="w-4 h-4 text-[#248277]" />
+            </div>
+            <div className="text-xl font-black text-slate-900">{statsTotalTickets} phiếu</div>
+            <span className="text-[10px] text-slate-400">Đã điều phối trong kỳ</span>
+          </div>
+
+          <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-sm">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase">Mỹ phẩm đã xuất</span>
+              <PackageCheck className="w-4 h-4 text-[#358F80]" />
+            </div>
+            <div className="text-xl font-black text-[#248277]">{statsTotalQuantity.toLocaleString('vi-VN')} ĐVT</div>
+            <span className="text-[10px] text-slate-400">Đã giảm trừ tồn kho</span>
+          </div>
+
+          <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-sm">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase">Tổng giá trị xuất</span>
+              <DollarSign className="w-4 h-4 text-[#036666]" />
+            </div>
+            <div className="text-xl font-black text-[#036666]">{formatVND(statsTotalAmount)}</div>
+            <span className="text-[10px] text-slate-400">Doanh thu & luân chuyển</span>
+          </div>
+
+          <div className="bg-white p-3.5 rounded-xl border border-[#BDEFD4] shadow-sm">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase">Điểm kho xuất</span>
+              <Building className="w-4 h-4 text-[#248277]" />
+            </div>
+            <div className="text-xl font-black text-[#036666]">{branchStatsList.length} điểm kho</div>
+            <span className="text-[10px] text-slate-400">Phát sinh xuất hàng</span>
+          </div>
+        </div>
+
+        {/* Phân bổ theo loại hình xuất kho & điểm kho */}
+        {exportTypeStatsList.length > 0 && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+            {/* Cơ cấu theo loại hình xuất */}
+            <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 text-xs">
+              <span className="font-bold text-slate-700 block mb-2">
+                Phân bổ theo loại hình xuất kho trong kỳ:
+              </span>
+              <div className="space-y-2">
+                {exportTypeStatsList.map((item) => (
+                  <div key={item.key} className={`p-2.5 rounded-xl border flex items-center justify-between ${item.bg}`}>
+                    <div className="truncate mr-2">
+                      <p className="font-bold text-slate-800 truncate">{item.name}</p>
+                      <span className="text-[10px] text-slate-500">{item.count} phiếu • {item.quantity.toLocaleString('vi-VN')} sản phẩm</span>
+                    </div>
+                    <span className={`font-black text-xs shrink-0 ${item.color}`}>{formatVND(item.total)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Phân bổ theo điểm kho xuất */}
+            <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 text-xs">
+              <span className="font-bold text-slate-700 block mb-2">
+                Phân bổ giá trị theo kho xuất hàng:
+              </span>
+              <div className="space-y-2">
+                {branchStatsList.map((b, idx) => (
+                  <div key={idx} className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+                    <div className="truncate mr-2">
+                      <p className="font-bold text-slate-800 truncate">{b.name}</p>
+                      <span className="text-[10px] text-slate-400">{b.count} phiếu • {b.quantity.toLocaleString('vi-VN')} SP</span>
+                    </div>
+                    <span className="font-black text-[#036666] shrink-0">{formatVND(b.total)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* BẢNG LƯU TRỮ LỊCH SỬ PHIẾU XUẤT KHO */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <FileText className="w-4 h-4 text-[#248277]" />
+            <h3 className="font-bold text-xs text-slate-700 uppercase tracking-wide">
+              Lịch sử các phiếu xuất kho ({filteredTickets.length})
+            </h3>
+          </div>
+          <span className="text-xs text-slate-400">
+            Click icon máy in để in phiếu xuất chuẩn mẫu hoặc xem chi tiết phân bổ lô hàng FEFO
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50/80 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-200">
+              <tr>
+                <th className="py-3.5 px-4 whitespace-nowrap">Mã Phiếu</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Thời gian xuất</th>
+                <th className="py-3.5 px-3 min-w-[120px] whitespace-nowrap">Loại xuất</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Kho xuất</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Người lập</th>
+                <th className="py-3.5 px-3 text-center whitespace-nowrap">Tổng SL</th>
+                <th className="py-3.5 px-3 text-right whitespace-nowrap">Tổng tiền</th>
+                <th className="py-3.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
+                <th className="py-3.5 px-4 text-center whitespace-nowrap">Hành động</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan="9" className="py-12 text-center text-slate-400">
+                    Đang tải danh sách phiếu xuất kho...
+                  </td>
+                </tr>
+              ) : filteredTickets.length === 0 ? (
+                <tr>
+                  <td colSpan="9" className="py-12 text-center text-slate-400">
+                    Không có phiếu xuất kho nào phù hợp với bộ lọc này
+                  </td>
+                </tr>
+              ) : (
+                filteredTickets.map((t) => {
+                  let typeLabel = 'Bán hàng';
+                  let typeBg = 'bg-[#E8F8F0] text-[#036666] border-[#BDEFD4]';
+                  let dotBg = 'bg-[#248277]';
+                  if (t.exportType === 'TRANSFER') {
+                    typeLabel = 'Chuyển kho';
+                    typeBg = 'bg-purple-50 text-purple-700 border-purple-200';
+                    dotBg = 'bg-purple-500';
+                  } else if (t.exportType === 'DISPOSAL') {
+                    typeLabel = 'Xuất hủy';
+                    typeBg = 'bg-rose-50 text-rose-700 border-rose-200';
+                    dotBg = 'bg-rose-500';
+                  } else if (t.exportType === 'RETURN_SUPPLIER') {
+                    typeLabel = 'Trả NCC';
+                    typeBg = 'bg-amber-50 text-amber-700 border-amber-200';
+                    dotBg = 'bg-amber-500';
+                  }
+
+                  return (
+                    <tr key={t.receiptId} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
+                        #{t.receiptId}
+                      </td>
+                      <td className="py-3.5 px-3 text-slate-600 whitespace-nowrap">
+                        {new Date(t.receiptDate).toLocaleString('vi-VN')}
+                      </td>
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${typeBg} whitespace-nowrap shadow-2xs`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${dotBg} shrink-0`}></span>
+                          <span>{typeLabel}</span>
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-3 text-slate-700 font-medium whitespace-nowrap">
+                        {t.exportType === 'TRANSFER' && t.targetBranchName ? (
+                          <div>
+                            <span className="font-semibold text-slate-800">{t.branchName}</span>
+                            <div className="text-[10px] text-purple-700 font-bold flex items-center gap-1 mt-0.5">
+                              <span>➔ Nhận: {t.targetBranchName}</span>
+                            </div>
+                          </div>
+                        ) : (
+                          t.branchName
+                        )}
+                      </td>
+                      <td className="py-3.5 px-3 text-slate-700">
+                        {t.employeeName || 'Nhân viên'}
+                      </td>
+                      <td className="py-3.5 px-3 text-center font-bold text-slate-900">
+                        {t.totalQuantity || (t.details?.reduce((s, d) => s + (d.quantity || 0), 0) || 0)}
+                      </td>
+                      <td className="py-3.5 px-3 text-right font-black text-[#036666] text-sm">
+                        {formatVND(t.totalAmount)}
+                      </td>
+                      <td className="py-3.5 px-3 text-center">
+                        <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#E8F8F0] text-[#036666] border border-[#BDEFD4]">
+                          {t.status === 'COMPLETED' ? 'Hoàn thành' : (t.status || 'Hoàn thành')}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            onClick={() => setSelectedTicket(t)}
+                            title="Xem chi tiết dòng hàng"
+                            className="p-1.5 text-slate-400 hover:text-[#248277] hover:bg-[#E8F8F0] rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => onSelectTicketForPrint(t, 'EXPORT')}
+                            title="In phiếu xuất kho"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Printer className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal View Details */}
+      <Modal
+        isOpen={!!selectedTicket}
+        onClose={() => setSelectedTicket(null)}
+        title={`Chi Tiết Phiếu Xuất #${selectedTicket?.receiptId}`}
+        subtitle={`Loại xuất: ${selectedTicket?.exportType === 'SALE' ? 'Bán hàng' : 'Khác'}`}
+        maxWidth="max-w-3xl"
+      >
+        {selectedTicket && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div>
+                <p><strong>Ngày xuất:</strong> {new Date(selectedTicket.receiptDate).toLocaleString('vi-VN')}</p>
+                <p><strong>Kho xuất:</strong> {selectedTicket.branchName}</p>
+                {selectedTicket.exportType === 'TRANSFER' && selectedTicket.targetBranchName && (
+                  <p className="text-purple-700 font-bold mt-0.5"><strong>Chi nhánh đích:</strong> {selectedTicket.targetBranchName}</p>
+                )}
+              </div>
+              <div>
+                <p><strong>Người lập:</strong> {selectedTicket.employeeName}</p>
+                <p><strong>Ghi chú:</strong> {selectedTicket.notes || 'Không'}</p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                  <tr>
+                    <th className="py-2 px-3 text-left">Sản phẩm</th>
+                    <th className="py-2 px-2 text-center">Số lô</th>
+                    <th className="py-2 px-2 text-center">NSX</th>
+                    <th className="py-2 px-2 text-center">HSD (FEFO)</th>
+                    <th className="py-2 px-2 text-center">Số lượng</th>
+                    <th className="py-2 px-3 text-right">Đơn giá</th>
+                    <th className="py-2 px-3 text-right">Thành tiền</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {selectedTicket.details?.map((d, i) => (
+                    <tr key={i} className="hover:bg-slate-50/50">
+                      <td className="py-2.5 px-3 font-semibold text-slate-800">{d.productName}</td>
+                      <td className="py-2.5 px-2 text-center font-mono font-medium text-slate-700">{d.batchCode || 'N/A'}</td>
+                      <td className="py-2.5 px-2 text-center text-slate-600">{d.manufactureDate || 'N/A'}</td>
+                      <td className="py-2.5 px-2 text-center font-medium text-amber-700">{d.expiryDate || 'N/A'}</td>
+                      <td className="py-2.5 px-2 text-center font-bold text-slate-900">{d.quantity}</td>
+                      <td className="py-2.5 px-3 text-right">{formatVND(d.unitPrice)}</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-[#036666]">{formatVND(d.subtotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-50 font-bold border-t border-slate-200">
+                    <td colSpan="6" className="py-2.5 px-3 text-right uppercase">Tổng cộng:</td>
+                    <td className="py-2.5 px-3 text-right text-[#036666] font-black text-sm">{formatVND(selectedTicket.totalAmount)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                onClick={() => {
+                  const t = selectedTicket;
+                  setSelectedTicket(null);
+                  onSelectTicketForPrint(t, 'EXPORT');
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold shadow-md shadow-[#248277]/20"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>In Phiếu Xuất</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Create Export Ticket */}
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Lập Phiếu Xuất Kho Mỹ Phẩm"
+        subtitle="Chọn lô hàng ưu tiên theo hạn sử dụng (FEFO) và kiểm tra tồn kho"
+        maxWidth="max-w-4xl"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Kho xuất hàng *</label>
+              <CustomSelect
+                value={branchId}
+                onChange={(val) => setBranchId(val)}
+                options={branches.map((b) => ({ value: b.branchId, label: b.branchName }))}
+                placeholder="-- Chọn kho xuất --"
+                required={true}
+                rounded="rounded-2xl"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Mục đích xuất *</label>
+              <CustomSelect
+                value={exportType}
+                onChange={(val) => setExportType(val)}
+                options={[
+                  { value: 'SALE', label: '🛍️ Xuất bán lẻ / Đại lý đối tác' },
+                  { value: 'TRANSFER', label: '🔄 Xuất luân chuyển chi nhánh' },
+                  { value: 'DISPOSAL', label: '⚠️ Xuất hủy hàng quá hạn / Hỏng' },
+                  { value: 'RETURN_SUPPLIER', label: '📦 Xuất trả nhà cung cấp' }
+                ]}
+                placeholder="-- Mục đích xuất --"
+                required={true}
+                rounded="rounded-2xl"
+              />
+            </div>
+
+            {exportType === 'TRANSFER' ? (
+              <div>
+                <label className="block text-xs font-bold text-purple-800 mb-1">Chi nhánh nhận hàng *</label>
+                <CustomSelect
+                  value={targetBranchId}
+                  onChange={(val) => setTargetBranchId(val)}
+                  options={branches
+                    .filter((b) => Number(b.branchId) !== Number(branchId))
+                    .map((b) => ({ value: b.branchId, label: `Kho ${b.branchName}` }))}
+                  placeholder="-- Chọn chi nhánh nhận --"
+                  required={true}
+                  rounded="rounded-2xl"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú phiếu xuất</label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={exportType === 'DISPOSAL' ? 'Lý do xuất hủy (hết hạn / vỡ hỏng)...' : 'VD: Xuất cho Hasaki Beauty...'}
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                />
+              </div>
+            )}
+          </div>
+
+          {exportType === 'TRANSFER' && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú điều phối luân chuyển</label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="VD: Điều chuyển tăng cường hàng cho chi nhánh..."
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+              />
+            </div>
+          )}
+
+          {/* Product Lines */}
+          <div className="space-y-2 pt-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                Dòng mỹ phẩm xuất kho ({details.length})
+              </label>
+              <button
+                type="button"
+                onClick={addLine}
+                className="text-xs font-bold text-[#248277] hover:text-[#036666] flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Thêm dòng sản phẩm</span>
+              </button>
+            </div>
+
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+              {details.map((line, idx) => {
+                const prod = products.find(p => p.productId === Number(line.productId));
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+
+                const allProdBatches = batches.filter(b => b.productId === Number(line.productId) && (b.quantity || 0) > 0);
+
+                let availableBatches;
+                if (exportType === 'DISPOSAL') {
+                  // Xuất hủy: Chỉ hiển thị lô đã hết hạn
+                  availableBatches = allProdBatches.filter(b => b.expiryDate && new Date(b.expiryDate) < today);
+                } else {
+                  // Xuất bán / Luân chuyển: TUYỆT ĐỐI KHÔNG HIỂN THỊ LÔ HẾT HẠN!
+                  availableBatches = allProdBatches.filter(b => !b.expiryDate || new Date(b.expiryDate) >= today);
+                }
+
+                const selectedBatch = availableBatches.find(b => b.batchId === Number(line.batchId));
+                const isBatchOverQty = selectedBatch && Number(line.quantity) > Number(selectedBatch.quantity);
+
+                return (
+                  <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2 items-center text-xs">
+                    {/* Product */}
+                    <div className="col-span-12 sm:col-span-5">
+                      <div className="flex justify-between items-center mb-0.5">
+                        <label className="text-[10px] font-semibold text-slate-500">Sản phẩm mỹ phẩm</label>
+                        {prod && (
+                          <span className={`text-[10px] font-bold ${prod.stockQuantity < line.quantity ? 'text-rose-600' : 'text-emerald-700'}`}>
+                            Tổng tồn kho: {prod.stockQuantity} {prod.unit || ''}
+                          </span>
+                        )}
+                      </div>
+                      <CustomSelect
+                        value={line.productId}
+                        onChange={(val) => updateLine(idx, 'productId', val)}
+                        options={products.map((p) => ({
+                          value: p.productId,
+                          label: `[${p.sku}] - ${p.productName}`,
+                          sublabel: `Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
+                        }))}
+                        placeholder="-- Chọn sản phẩm --"
+                        rounded="rounded-xl"
+                        searchable={true}
+                      />
+                    </div>
+
+                    {/* Batch Selection (FEFO suggestion) */}
+                    <div className="col-span-12 sm:col-span-3">
+                      <div className="flex justify-between items-center mb-0.5">
+                        <label className="text-[10px] font-semibold text-slate-500">
+                          {exportType === 'DISPOSAL' ? 'Lô xuất hủy (Quá hạn)' : 'Lô xuất (Ưu tiên FEFO)'}
+                        </label>
+                        {selectedBatch && (
+                          <span className="text-[10px] font-bold text-[#036666] bg-[#E8F8F0] px-1.5 py-0.2 rounded border border-[#BDEFD4]">
+                            Tồn lô: {selectedBatch.quantity}
+                          </span>
+                        )}
+                      </div>
+                      <CustomSelect
+                        value={line.batchId}
+                        onChange={(val) => updateLine(idx, 'batchId', val)}
+                        options={[
+                          { value: '', label: exportType === 'DISPOSAL' ? 'Tự động lấy lô quá hạn' : 'Tự động phân bổ FEFO (Khuyên dùng)' },
+                          ...availableBatches.map(b => ({
+                            value: b.batchId,
+                            label: `${b.batchCode} (Tồn: ${b.quantity} ${prod?.unit || ''})`,
+                            sublabel: `HSD: ${b.expiryDate} • Tồn kho lô: ${b.quantity}`
+                          }))
+                        ]}
+                        placeholder="Chọn lô xuất..."
+                        rounded="rounded-xl"
+                      />
+                    </div>
+
+                    {/* Quantity */}
+                    <div className="col-span-4 sm:col-span-1">
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Số lượng</label>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={line.quantity}
+                        onChange={(e) => updateLine(idx, 'quantity', e.target.value)}
+                        className={`w-full px-2 py-1.5 rounded-lg bg-white border text-center font-bold text-xs ${
+                          (prod && prod.stockQuantity < line.quantity) || isBatchOverQty
+                            ? 'border-rose-400 bg-rose-50 text-rose-700'
+                            : 'border-slate-200'
+                        }`}
+                      />
+                    </div>
+
+                    {/* Unit Price */}
+                    <div className="col-span-6 sm:col-span-2">
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        {exportType === 'DISPOSAL' ? 'Giá vốn hủy (VNĐ)' : 'Đơn giá bán (VNĐ)'}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        required
+                        value={line.unitPrice}
+                        onChange={(e) => updateLine(idx, 'unitPrice', e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-right text-xs"
+                      />
+                    </div>
+
+                    {/* Delete Line */}
+                    <div className="col-span-2 sm:col-span-1 text-center pt-3">
+                      <button
+                        type="button"
+                        disabled={details.length <= 1}
+                        onClick={() => removeLine(idx)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 disabled:opacity-30 rounded cursor-pointer"
+                        title="Xóa dòng này"
+                      >
+                        <Trash className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Tự động cảnh báo & nút tách dòng khi số lượng xuất > tồn kho của lô */}
+                    {isBatchOverQty && (
+                      <div className="col-span-12 mt-1 p-2 bg-amber-50 border border-amber-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 animate-in fade-in">
+                        <div className="flex items-center gap-1.5">
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>
+                            Lô <strong>{selectedBatch.batchCode}</strong> chỉ còn tồn <strong>{selectedBatch.quantity}</strong> {prod?.unit || 'sản phẩm'} (yêu cầu xuất: {line.quantity}).
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSplitBatchLine(idx, selectedBatch)}
+                          className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-2xs transition-all cursor-pointer shrink-0 text-[11px]"
+                        >
+                          Tách dòng xuất kho
+                        </button>
+                      </div>
+                    )}
+
+                    {exportType !== 'DISPOSAL' && allProdBatches.length > 0 && availableBatches.length === 0 && (
+                      <div className="col-span-12 p-2 bg-rose-50 border border-rose-200 rounded-xl text-[11px] text-rose-700 font-semibold flex items-center gap-1.5">
+                        <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <span>Toàn bộ các lô của sản phẩm này đã hết hạn. Vui lòng chọn loại Xuất hủy hàng.</span>
+                      </div>
+                    )}
+
+                    {exportType === 'DISPOSAL' && availableBatches.length === 0 && (
+                      <div className="col-span-12 p-2 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800 font-semibold flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>Sản phẩm này hiện không có lô hàng nào quá hạn sử dụng.</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Total Bar */}
+          <div className="flex items-center justify-between p-4 bg-[#F0FAF5] rounded-2xl border border-[#BDEFD4]">
+            <div>
+              <span className="text-xs font-bold text-[#036666] uppercase">Tổng giá trị phiếu xuất:</span>
+            </div>
+            <div className="text-xl font-black text-[#036666]">
+              {formatVND(calculateTotal())}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#248277] to-[#14746F] hover:from-[#14746F] hover:to-[#036666] text-white text-xs font-bold shadow-md shadow-[#248277]/20 transition-all cursor-pointer"
+            >
+              {saving ? 'Đang tạo phiếu...' : 'Xác Nhận Xuất Kho'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

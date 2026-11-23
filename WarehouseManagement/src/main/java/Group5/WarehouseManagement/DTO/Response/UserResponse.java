@@ -18,10 +18,13 @@ public class UserResponse {
 
     private Long userId;
     private String username;
+    private String staffCode;
     private String fullName;
     private String position;
     private String role;
     private String phoneNumber;
+    private String citizenId;
+    private String email;
     private Long branchId;
     private String branchName;
 }
