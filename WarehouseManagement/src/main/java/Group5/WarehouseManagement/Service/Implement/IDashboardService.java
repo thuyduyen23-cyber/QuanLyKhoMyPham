@@ -56,6 +56,11 @@ public class IDashboardService implements DashboardService {
         List<Category> categories = categoryRepository.findAll();
         for (Category c : categories) {
             long count = productRepository.findByCategoryCategoryId(c.getCategoryId()).size();
+            if (c.getSubCategories() != null && !c.getSubCategories().isEmpty()) {
+                for (Category sub : c.getSubCategories()) {
+                    count += productRepository.findByCategoryCategoryId(sub.getCategoryId()).size();
+                }
+            }
             categoryDistribution.put(c.getCategoryName(), count);
         }
 

@@ -277,27 +277,22 @@ export default function UsersView() {
     setTimeout(() => setToastMsg(''), 4000);
   };
 
-  const getBranchPrefix = (bId) => {
-    const branch = branches.find((b) => Number(b.branchId) === Number(bId));
-    if (!branch) return 'HN';
-    if (branch.branchCode) {
-      const parts = branch.branchCode.split('-');
-      if (parts.length >= 2) return parts[1].toUpperCase();
-    }
-    const name = (branch.branchName || '').toLowerCase();
-    if (name.includes('hồ chí minh') || name.includes('hcm')) return 'HCM';
-    if (name.includes('hà nội') || name.includes('hn')) return 'HN';
-    if (name.includes('đà nẵng') || name.includes('dn')) return 'DN';
-    return 'HN';
+  const getRoleStaffPrefix = (role) => {
+    const r = (role || 'STAFF').toUpperCase();
+    if (r === 'ADMIN') return 'ADMIN';
+    if (r === 'MANAGER') return 'MGR';
+    return 'STAFF';
   };
 
-  const generateStaffCodeForBranch = (bId, userList = users) => {
-    const prefix = getBranchPrefix(bId);
+  const generateStaffCodeForRole = (role, userList = users, excludeUserId = null) => {
+    const prefix = getRoleStaffPrefix(role);
+    if (prefix === 'ADMIN') return 'NV-ADMIN-00';
     const pattern = new RegExp(`^NV-${prefix}-(\\d+)$`, 'i');
     let maxSeq = 0;
     (userList || []).forEach((u) => {
+      if (excludeUserId && Number(u.userId) === Number(excludeUserId)) return;
       if (u.staffCode) {
-        const match = u.staffCode.match(pattern);
+        const match = u.staffCode.trim().match(pattern);
         if (match) {
           const num = parseInt(match[1], 10);
           if (num > maxSeq) maxSeq = num;
@@ -309,18 +304,18 @@ export default function UsersView() {
   };
 
   const handleCreateBranchChange = (newBranchId) => {
-    const nextCode = generateStaffCodeForBranch(newBranchId, users);
     setFormData(prev => ({
       ...prev,
       branchId: newBranchId,
-      staffCode: nextCode
+      staffCode: prev.staffCode || generateStaffCodeForRole(prev.role, users)
     }));
   };
 
   // --- THÊM TÀI KHOẢN MỚI ---
   const openCreateModal = () => {
     const defaultBranchId = branches.length > 0 ? branches[0].branchId : 1;
-    const nextStaffCode = generateStaffCodeForBranch(defaultBranchId, users);
+    const defaultRole = 'STAFF';
+    const nextStaffCode = generateStaffCodeForRole(defaultRole, users);
     setIsCustomPosition(false);
     setFormData({
       staffCode: nextStaffCode,
@@ -332,7 +327,7 @@ export default function UsersView() {
       password: generateRandomPassword(),
       position: 'Nhân viên kho',
       branchId: defaultBranchId,
-      role: 'STAFF'
+      role: defaultRole
     });
     setErrorMsg('');
     setShowPassword(false);
@@ -340,9 +335,11 @@ export default function UsersView() {
   };
 
   const handleCreateRoleChange = (newRole) => {
+    const nextStaffCode = generateStaffCodeForRole(newRole, users);
     setFormData(prev => ({
       ...prev,
       role: newRole,
+      staffCode: nextStaffCode,
       position: newRole === 'ADMIN' ? 'Quản trị viên' : newRole === 'MANAGER' ? 'Quản lý kho' : 'Nhân viên kho'
     }));
   };
@@ -490,15 +487,20 @@ export default function UsersView() {
     const pos = u.position || 'Nhân viên kiểm kho & xuất nhập';
     const isCustom = Boolean(pos && !ALL_PRESET_POSITIONS.includes(pos));
     setIsEditCustomPosition(isCustom);
+    const uRole = u.role || 'STAFF';
+    const expectedPrefix = `NV-${getRoleStaffPrefix(uRole)}-`;
+    const syncedCode = (u.staffCode && u.staffCode.toUpperCase().startsWith(expectedPrefix))
+      ? u.staffCode.toUpperCase()
+      : generateStaffCodeForRole(uRole, users, u.userId);
     setEditFormData({
-      staffCode: u.staffCode || '',
+      staffCode: syncedCode,
       fullName: u.fullName || '',
       citizenId: u.citizenId || '',
       phoneNumber: u.phoneNumber || '',
       email: u.email || '',
       position: pos,
       branchId: u.branchId ? String(u.branchId) : (branches[0]?.branchId ? String(branches[0].branchId) : '1'),
-      role: u.role || 'STAFF',
+      role: uRole,
       resetPassword: ''
     });
     setEditErrorMsg('');
@@ -548,8 +550,8 @@ export default function UsersView() {
     }
     try {
       await warehouseService.changeUserRole(userId, newRole);
-      setUsers(prev => prev.map(u => u.userId === userId ? { ...u, role: newRole } : u));
-      showToast(`Đã thay đổi quyền hạn nhân sự thành công!`);
+      await loadData();
+      showToast(`Đã thay đổi quyền hạn và đồng bộ mã nhân sự thành công!`);
     } catch (err) {
       alert(err.message || 'Không thể cập nhật vai trò');
     }
@@ -881,7 +883,7 @@ export default function UsersView() {
                           <span>{u.branchName || 'Kho Tổng Hà Nội'}</span>
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                          {u.branchId ? `Mã kho: CN-${String(u.branchId).padStart(2, '0')}` : 'Điểm kho chính'}
+                          {u.branchId ? `ID Kho: #${u.branchId}` : 'Điểm kho chính'}
                         </div>
                       </td>
 
@@ -998,7 +1000,6 @@ export default function UsersView() {
                   type="text"
                   readOnly
                   disabled
-                  placeholder="VD: NV-HN-01"
                   value={formData.staffCode}
                   className="w-full px-3 py-2 bg-emerald-50/60 border border-emerald-200 rounded-xl text-xs font-mono font-bold uppercase text-emerald-900 cursor-not-allowed shadow-inner"
                 />
@@ -1013,7 +1014,7 @@ export default function UsersView() {
                 <input
                   type="text"
                   required
-                  placeholder="Ví dụ: Nguyễn Thuỳ Duyên"
+                  placeholder="Nhập họ và tên nhân sự"
                   value={formData.fullName}
                   onChange={handleFullNameChange}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
@@ -1028,7 +1029,7 @@ export default function UsersView() {
                   type="text"
                   required
                   maxLength={12}
-                  placeholder="VD: 001095012345"
+                  placeholder="Nhập 12 chữ số CCCD"
                   value={formData.citizenId}
                   onChange={(e) => setFormData({ ...formData, citizenId: e.target.value.replace(/\D/g, '') })}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono font-bold"
@@ -1043,7 +1044,7 @@ export default function UsersView() {
                   type="tel"
                   required
                   maxLength={10}
-                  placeholder="VD: 0901234567"
+                  placeholder="Nhập số điện thoại (10 số)"
                   value={formData.phoneNumber}
                   onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value.replace(/\D/g, '') })}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono font-bold"
@@ -1057,7 +1058,7 @@ export default function UsersView() {
                 <input
                   type="email"
                   required
-                  placeholder="VD: nhanvien@cosmetic.vn"
+                  placeholder="Nhập địa chỉ email"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
@@ -1082,7 +1083,7 @@ export default function UsersView() {
                   type="text"
                   required
                   maxLength={30}
-                  placeholder="VD: nv_kho01"
+                  placeholder="Nhập tên đăng nhập"
                   value={formData.username}
                   onChange={(e) => setFormData({ ...formData, username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, '') })}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono font-bold text-slate-800"
@@ -1139,59 +1140,47 @@ export default function UsersView() {
                 Vai trò phân quyền truy cập <span className="text-rose-500">*</span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label
+                <button
+                  type="button"
+                  onClick={() => handleCreateRoleChange('STAFF')}
                   className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all flex flex-col justify-between ${
                     formData.role === 'STAFF'
                       ? 'bg-blue-50/80 border-blue-500 ring-2 ring-blue-500/20 text-blue-950'
                       : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
                   }`}
                 >
-                  <input
-                    type="radio"
-                    name="role"
-                    value="STAFF"
-                    checked={formData.role === 'STAFF'}
-                    onChange={() => handleCreateRoleChange('STAFF')}
-                    className="sr-only"
-                  />
-                  <div>
+                  <div className="w-full">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-blue-700">STAFF</span>
                       <UserCheck className="w-4 h-4 text-blue-500" />
                     </div>
                     <p className="text-[11px] font-semibold mt-1">Chuyên viên vận hành</p>
-                    <p className="text-[10px] text-slate-500 mt-1 leading-tight">
+                    <p className="text-[10px] text-slate-500 mt-1 leading-tight font-normal">
                       Tra cứu tồn kho, điều phối xuất nhập hàng và giao dịch tại điểm bán
                     </p>
                   </div>
-                </label>
+                </button>
 
-                <label
+                <button
+                  type="button"
+                  onClick={() => handleCreateRoleChange('MANAGER')}
                   className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all flex flex-col justify-between ${
                     formData.role === 'MANAGER'
-                      ? 'bg-amber-50/80 border-amber-500 ring-2 ring-amber-500/20 text-amber-950 font-bold'
+                      ? 'bg-amber-50/80 border-amber-500 ring-2 ring-amber-500/20 text-amber-950'
                       : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
                   }`}
                 >
-                  <input
-                    type="radio"
-                    name="role"
-                    value="MANAGER"
-                    checked={formData.role === 'MANAGER'}
-                    onChange={() => handleCreateRoleChange('MANAGER')}
-                    className="sr-only"
-                  />
-                  <div>
+                  <div className="w-full">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-amber-700">MANAGER</span>
                       <ShieldCheck className="w-4 h-4 text-amber-500" />
                     </div>
                     <p className="text-[11px] font-semibold mt-1">Quản lý kho vận</p>
-                    <p className="text-[10px] text-slate-500 mt-1 leading-tight">
+                    <p className="text-[10px] text-slate-500 mt-1 leading-tight font-normal">
                       Giám sát định mức tồn, đối tác cung ứng và điều phối chiến lược FEFO
                     </p>
                   </div>
-                </label>
+                </button>
               </div>
               <p className="text-[10px] text-slate-400 mt-1.5 italic">
                 🔒 Hệ thống chỉ duy trì 1 tài khoản ADMIN duy nhất. Bạn chỉ được phép cấp quyền Quản lý (MANAGER) hoặc Nhân viên (STAFF).
@@ -1252,12 +1241,11 @@ export default function UsersView() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Mã NV (MaNV)</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Mã nhân viên</label>
               <input
                 type="text"
                 readOnly
                 disabled
-                placeholder="VD: NV-HN-01"
                 value={editFormData.staffCode}
                 className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs font-mono font-bold uppercase text-slate-600 cursor-not-allowed"
               />
@@ -1334,24 +1322,24 @@ export default function UsersView() {
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 {['STAFF', 'MANAGER'].map((r) => (
-                  <label
+                  <button
                     key={r}
+                    type="button"
+                    onClick={() => {
+                      const expectedPrefix = `NV-${getRoleStaffPrefix(r)}-`;
+                      const nextCode = (editingUser?.role === r && editingUser?.staffCode?.toUpperCase().startsWith(expectedPrefix))
+                        ? editingUser.staffCode.toUpperCase()
+                        : generateStaffCodeForRole(r, users, editingUser?.userId);
+                      setEditFormData(prev => ({ ...prev, role: r, staffCode: nextCode }));
+                    }}
                     className={`p-2.5 rounded-xl border text-center font-bold text-xs cursor-pointer transition-all ${
                       editFormData.role === r
                         ? 'bg-emerald-50 border-[#248277] text-[#036666] ring-2 ring-[#248277]/20 shadow-xs'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    <input
-                      type="radio"
-                      name="editRole"
-                      value={r}
-                      checked={editFormData.role === r}
-                      onChange={() => setEditFormData(prev => ({ ...prev, role: r }))}
-                      className="sr-only"
-                    />
                     <span>{r === 'STAFF' ? 'STAFF (Nhân viên)' : 'MANAGER (Quản lý)'}</span>
-                  </label>
+                  </button>
                 ))}
               </div>
             )}

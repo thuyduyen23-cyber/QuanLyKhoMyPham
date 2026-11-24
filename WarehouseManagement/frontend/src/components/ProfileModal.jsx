@@ -285,7 +285,7 @@ export default function ProfileModal({ isOpen, onClose }) {
               <input
                 type="text"
                 required
-                placeholder="VD: Nguyễn Văn An"
+                placeholder="Nhập họ và tên nhân sự"
                 value={formData.fullName}
                 onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                 className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-forest-700/20 focus:border-forest-700 font-medium"

@@ -869,7 +869,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder={exportType === 'DISPOSAL' ? 'Lý do xuất hủy (hết hạn / vỡ hỏng)...' : 'VD: Xuất cho Hasaki Beauty...'}
+                  placeholder={exportType === 'DISPOSAL' ? 'Nhập lý do xuất hủy' : 'Nhập ghi chú phiếu xuất'}
                   className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
                 />
               </div>
@@ -883,7 +883,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="VD: Điều chuyển tăng cường hàng cho chi nhánh..."
+                placeholder="Nhập ghi chú điều phối luân chuyển"
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
               />
             </div>

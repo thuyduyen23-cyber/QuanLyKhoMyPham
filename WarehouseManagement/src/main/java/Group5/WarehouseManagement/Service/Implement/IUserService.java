@@ -108,6 +108,7 @@ public class IUserService implements UserService {
 
         User user = userMapper.toEntity(req, branch);
         user.setRole(role.name());
+        user.setStaffCode(resolveRoleStaffCode(role, req.getStaffCode(), null));
         user.setPassword(passwordEncoder.encode(req.getPassword()));
 
         return userMapper.toResponse(userRepository.save(user));
@@ -159,6 +160,7 @@ public class IUserService implements UserService {
 
         userMapper.updateEntity(user, req, resolveBranch(req.getBranchId()));
         user.setRole(newRole.name());
+        user.setStaffCode(resolveRoleStaffCode(newRole, req.getStaffCode(), user.getUserId()));
 
         if (req.getPassword() != null && !req.getPassword().isBlank()) {
             user.setPassword(passwordEncoder.encode(req.getPassword()));
@@ -182,6 +184,7 @@ public class IUserService implements UserService {
         }
 
         user.setRole(newRole.name());
+        user.setStaffCode(resolveRoleStaffCode(newRole, null, user.getUserId()));
         return userMapper.toResponse(userRepository.save(user));
     }
 
@@ -267,6 +270,35 @@ public class IUserService implements UserService {
         if (userRepository.countByRole(Role.ADMIN.name()) <= 1) {
             throw new BadRequestException("Hệ thống phải còn ít nhất một tài khoản ADMIN");
         }
+    }
+
+    private String resolveRoleStaffCode(Role role, String requestedCode, Long excludeUserId) {
+        if (Role.ADMIN.equals(role)) {
+            return "NV-ADMIN-00";
+        }
+        String prefix = Role.MANAGER.equals(role) ? "MGR" : "STAFF";
+        String expectedPattern = "^NV-" + prefix + "-\\d+$";
+        if (requestedCode != null && requestedCode.trim().toUpperCase().matches(expectedPattern)) {
+            return requestedCode.trim().toUpperCase();
+        }
+        int maxSeq = 0;
+        String extractPrefix = "NV-" + prefix + "-";
+        for (User u : userRepository.findAll()) {
+            if (excludeUserId != null && excludeUserId.equals(u.getUserId())) {
+                continue;
+            }
+            String code = u.getStaffCode();
+            if (code != null && code.trim().toUpperCase().startsWith(extractPrefix)) {
+                try {
+                    int num = Integer.parseInt(code.trim().substring(extractPrefix.length()));
+                    if (num > maxSeq) {
+                        maxSeq = num;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return String.format("NV-%s-%02d", prefix, maxSeq + 1);
     }
 
     private Pageable buildPageable(int page, int size, String sortBy, String direction) {

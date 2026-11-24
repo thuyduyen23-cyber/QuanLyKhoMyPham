@@ -20,9 +20,9 @@ export const initialCategories = [
 ];
 
 export const initialBranches = [
-  { branchId: 1, branchCode: "CN-HN-01", branchName: "Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm", address: "Số 124 Hoàng Hoa Thám, Ba Đình, Hà Nội", phoneNumber: "02438889999", email: "hanoi.wh@cosmetics.vn", isActive: true },
-  { branchId: 2, branchCode: "CN-HCM-02", branchName: "Kho Chi Nhánh TP. Hồ Chí Minh", address: "Số 456 Nguyễn Thị Minh Khai, Quận 3, TP.HCM", phoneNumber: "02837778888", email: "hcm.wh@cosmetics.vn", isActive: true },
-  { branchId: 3, branchCode: "CN-DN-03", branchName: "Kho Trung Chuyển Đà Nẵng", address: "Số 88 Nguyễn Văn Linh, Hải Châu, Đà Nẵng", phoneNumber: "02363556677", email: "danang.wh@cosmetics.vn", isActive: true }
+  { branchId: 1, branchName: "Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm", address: "Số 124 Hoàng Hoa Thám, Ba Đình, Hà Nội", phoneNumber: "02438889999", email: "hanoi.wh@cosmetics.vn", isActive: true },
+  { branchId: 2, branchName: "Kho Chi Nhánh TP. Hồ Chí Minh", address: "Số 456 Nguyễn Thị Minh Khai, Quận 3, TP.HCM", phoneNumber: "02837778888", email: "hcm.wh@cosmetics.vn", isActive: true },
+  { branchId: 3, branchName: "Kho Trung Chuyển Đà Nẵng", address: "Số 88 Nguyễn Văn Linh, Hải Châu, Đà Nẵng", phoneNumber: "02363556677", email: "danang.wh@cosmetics.vn", isActive: true }
 ];
 
 export const initialSuppliers = [

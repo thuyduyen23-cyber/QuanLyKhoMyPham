@@ -77,8 +77,13 @@ public class IProductService implements ProductService {
 
         Category category = null;
         if (request.getCategoryId() != null) {
-            category = categoryRepository.findById(request.getCategoryId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với id = " + request.getCategoryId()));
+            category = categoryRepository.findById(request.getCategoryId()).orElse(null);
+        }
+        if (category == null && request.getParentCategoryId() != null) {
+            category = categoryRepository.findById(request.getParentCategoryId()).orElse(null);
+        }
+        if (category == null) {
+            category = categoryRepository.findAll().stream().findFirst().orElse(null);
         }
 
         String sku = request.getSku() != null ? request.getSku().trim().toUpperCase() : "";
@@ -132,8 +137,13 @@ public class IProductService implements ProductService {
 
         Category category = null;
         if (request.getCategoryId() != null) {
-            category = categoryRepository.findById(request.getCategoryId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với id = " + request.getCategoryId()));
+            category = categoryRepository.findById(request.getCategoryId()).orElse(null);
+        }
+        if (category == null && request.getParentCategoryId() != null) {
+            category = categoryRepository.findById(request.getParentCategoryId()).orElse(null);
+        }
+        if (category == null) {
+            category = categoryRepository.findAll().stream().findFirst().orElse(null);
         }
 
         product.setProductName(prodName);

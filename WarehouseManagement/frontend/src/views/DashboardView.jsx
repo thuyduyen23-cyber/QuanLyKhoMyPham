@@ -23,6 +23,8 @@ export default function DashboardView({ onNavigate, onSelectTicketForPrint }) {
   const [stats, setStats] = useState(null);
   const [importTickets, setImportTickets] = useState([]);
   const [exportTickets, setExportTickets] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [chartMetric, setChartMetric] = useState('amount'); // 'amount' (VNĐ) | 'quantity' (Số lượng)
   const [hoveredMonth, setHoveredMonth] = useState(null);
@@ -35,14 +37,18 @@ export default function DashboardView({ onNavigate, onSelectTicketForPrint }) {
   const loadStats = async () => {
     setLoading(true);
     try {
-      const [res, impRes, expRes] = await Promise.all([
+      const [res, impRes, expRes, catRes, prodRes] = await Promise.all([
         warehouseService.getDashboardStats(),
         warehouseService.getImportTickets(),
-        warehouseService.getExportTickets()
+        warehouseService.getExportTickets(),
+        warehouseService.getCategories(),
+        warehouseService.getProducts()
       ]);
       setStats(res.stats);
       setImportTickets(impRes.tickets || []);
       setExportTickets(expRes.tickets || []);
+      setCategories(catRes.categories || []);
+      setProducts(prodRes.products || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -622,87 +628,103 @@ export default function DashboardView({ onNavigate, onSelectTicketForPrint }) {
         </div>
       </div>
 
-      {/* Middle Row: Monthly Operations & Category Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Monthly Activity Summary */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-800">Hoạt động Nhập / Xuất tháng này</h2>
-              <p className="text-xs text-slate-500">Lưu chuyển hàng hóa mỹ phẩm trong tháng hiện tại</p>
-            </div>
+      {/* Hoạt động Nhập / Xuất tháng này */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 className="text-base font-bold text-slate-800">Hoạt động Nhập / Xuất tháng này</h2>
+            <p className="text-xs text-slate-500">Lưu chuyển hàng hóa mỹ phẩm trong tháng hiện tại</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-semibold">
-              Tháng 11/2026
+              Tháng {currentMonthNum}/{currentYear}
             </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 my-4">
-            <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-50 to-white border border-emerald-100">
-              <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs uppercase">
-                <ArrowDownToLine className="w-4 h-4" />
-                <span>Nhập kho</span>
-              </div>
-              <p className="text-2xl font-black text-slate-800 mt-2">{stats.totalImportTicketsThisMonth} Phiếu</p>
-              <p className="text-xs font-semibold text-emerald-600 mt-1">{formatVND(stats.totalImportAmountThisMonth)}</p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-gradient-to-br from-blue-50 to-white border border-blue-100">
-              <div className="flex items-center gap-2 text-blue-700 font-bold text-xs uppercase">
-                <ArrowUpFromLine className="w-4 h-4" />
-                <span>Xuất kho</span>
-              </div>
-              <p className="text-2xl font-black text-slate-800 mt-2">{stats.totalExportTicketsThisMonth} Phiếu</p>
-              <p className="text-xs font-semibold text-blue-600 mt-1">{formatVND(stats.totalExportAmountThisMonth)}</p>
-            </div>
-          </div>
-
-          {/* Quick Shortcuts */}
-          <div className="pt-3 border-t border-forest-100 flex flex-wrap gap-2 text-xs font-medium">
             <button
               onClick={() => onNavigate('imports')}
-              className="px-3 py-1.5 rounded-lg bg-forest-50 hover:bg-forest-100 hover:text-forest-900 text-forest-800 transition-colors border border-forest-200/60 font-semibold"
+              className="px-3 py-1.5 rounded-lg bg-forest-50 hover:bg-forest-100 hover:text-forest-900 text-forest-800 transition-colors border border-forest-200/60 text-xs font-semibold cursor-pointer"
             >
-              + Tạo phiếu nhập mới
+              Tạo phiếu nhập mới
             </button>
             <button
               onClick={() => onNavigate('exports')}
-              className="px-3 py-1.5 rounded-lg bg-forest-50 hover:bg-forest-100 hover:text-forest-900 text-forest-800 transition-colors border border-forest-200/60 font-semibold"
+              className="px-3 py-1.5 rounded-lg bg-forest-50 hover:bg-forest-100 hover:text-forest-900 text-forest-800 transition-colors border border-forest-200/60 text-xs font-semibold cursor-pointer"
             >
-              + Tạo phiếu xuất kho
+              Tạo phiếu xuất kho
             </button>
             <button
               onClick={() => onNavigate('products')}
-              className="px-3 py-1.5 rounded-lg bg-white hover:bg-forest-50 hover:text-forest-900 text-slate-700 transition-colors border border-slate-200 font-semibold"
+              className="px-3 py-1.5 rounded-lg bg-white hover:bg-forest-50 hover:text-forest-900 text-slate-700 transition-colors border border-slate-200 text-xs font-semibold cursor-pointer"
             >
               Tra cứu tồn kho SKU
             </button>
           </div>
         </div>
 
-        {/* Categories Distribution */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-50 to-white border border-emerald-100">
+            <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs uppercase">
+              <ArrowDownToLine className="w-4 h-4" />
+              <span>Nhập kho</span>
+            </div>
+            <p className="text-2xl font-black text-slate-800 mt-2">{stats.totalImportTicketsThisMonth} Phiếu</p>
+            <p className="text-xs font-semibold text-emerald-600 mt-1">{formatVND(stats.totalImportAmountThisMonth)}</p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-gradient-to-br from-blue-50 to-white border border-blue-100">
+            <div className="flex items-center gap-2 text-blue-700 font-bold text-xs uppercase">
+              <ArrowUpFromLine className="w-4 h-4" />
+              <span>Xuất kho</span>
+            </div>
+            <p className="text-2xl font-black text-slate-800 mt-2">{stats.totalExportTicketsThisMonth} Phiếu</p>
+            <p className="text-xs font-semibold text-blue-600 mt-1">{formatVND(stats.totalExportAmountThisMonth)}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* TÁCH THÀNH 2 THẺ RIÊNG BIỆT: 1. Phân loại Ngành hàng chính (Cấp 1) & 2. Phân loại Danh mục sản phẩm (Cấp 2) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* THẺ 1: PHÂN LOẠI NGÀNH HÀNG CHÍNH (CẤP 1) */}
         <div className="bg-white p-6 rounded-2xl border border-forest-100/80 shadow-sm flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold text-forest-950">Phân loại danh mục</h2>
+            <div className="flex items-center justify-between mb-1">
+              <h2 className="text-base font-bold text-forest-950">1. Phân loại Ngành hàng chính</h2>
               <Layers className="w-4 h-4 text-forest-600" />
             </div>
-            <p className="text-xs text-slate-500 mb-4">Cơ cấu mặt hàng mỹ phẩm theo nhóm sản phẩm</p>
+            <p className="text-xs text-slate-500 mb-4">
+              Cơ cấu mặt hàng mỹ phẩm theo 5 ngành hàng chính (Cấp 1)
+            </p>
 
-            <div className="space-y-3">
-              {stats.categoryDistribution && Object.entries(stats.categoryDistribution).map(([name, count], index) => {
-                const total = stats.totalProducts || 1;
+            <div className="space-y-3.5">
+              {categories.filter(c => !c.parentId).map((parentCat, index) => {
+                const subIds = categories
+                  .filter(sc => Number(sc.parentId) === Number(parentCat.categoryId))
+                  .map(sc => Number(sc.categoryId));
+                const count = products.filter(
+                  p => Number(p.categoryId) === Number(parentCat.categoryId) ||
+                       Number(p.parentCategoryId) === Number(parentCat.categoryId) ||
+                       subIds.includes(Number(p.categoryId))
+                ).length;
+                const total = products.length || stats.totalProducts || 1;
                 const percent = Math.round((count / total) * 100);
-                const colors = ['bg-[#036666]', 'bg-[#248277]', 'bg-[#358F80]', 'bg-[#56AB91]', 'bg-[#78C6A3]', 'bg-[#88D4AB]'];
+                const colors = ['bg-[#036666]', 'bg-[#248277]', 'bg-[#358F80]', 'bg-[#56AB91]', 'bg-[#78C6A3]'];
                 const barColor = colors[index % colors.length];
 
                 return (
-                  <div key={name} className="text-xs">
+                  <div
+                    key={parentCat.categoryId}
+                    onClick={() => onNavigate('products', parentCat.categoryId)}
+                    className="text-xs cursor-pointer group hover:bg-[#F0FAF5]/60 p-1.5 -mx-1.5 rounded-xl transition-colors"
+                  >
                     <div className="flex justify-between font-semibold text-slate-700 mb-1">
-                      <span className="truncate pr-2">{name}</span>
-                      <span>{count} ({percent}%)</span>
+                      <span className="truncate pr-2 group-hover:text-[#036666] font-bold">
+                        {parentCat.categoryName}
+                      </span>
+                      <span className="font-mono font-bold text-[#036666] shrink-0">
+                        {count} SP ({percent}%)
+                      </span>
                     </div>
-                    <div className="w-full h-2 rounded-full bg-forest-50 overflow-hidden border border-forest-100">
-                      <div className={`h-full rounded-full ${barColor}`} style={{ width: `${percent}%` }}></div>
+                    <div className="w-full h-2.5 rounded-full bg-forest-50 overflow-hidden border border-forest-100">
+                      <div className={`h-full rounded-full ${barColor} transition-all duration-300`} style={{ width: `${percent}%` }}></div>
                     </div>
                   </div>
                 );
@@ -712,9 +734,66 @@ export default function DashboardView({ onNavigate, onSelectTicketForPrint }) {
 
           <button
             onClick={() => onNavigate('categories')}
-            className="w-full mt-4 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors text-center border border-slate-200"
+            className="w-full mt-5 py-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF9F1] hover:text-[#036666] text-slate-700 text-xs font-bold transition-colors text-center border border-slate-200 cursor-pointer"
           >
-            Quản lý tất cả danh mục ➜
+            Xem cơ cấu Ngành hàng chính ➜
+          </button>
+        </div>
+
+        {/* THẺ 2: PHÂN LOẠI DANH MỤC SẢN PHẨM CHI TIẾT (CẤP 2) */}
+        <div className="bg-white p-6 rounded-2xl border border-forest-100/80 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <h2 className="text-base font-bold text-forest-950">2. Phân loại Danh mục sản phẩm</h2>
+              <Package className="w-4 h-4 text-forest-600" />
+            </div>
+            <p className="text-xs text-slate-500 mb-4">
+              Cơ cấu mặt hàng theo từng nhóm danh mục sản phẩm con (Cấp 2)
+            </p>
+
+            <div className="space-y-3 max-h-[290px] overflow-y-auto pr-1">
+              {categories.filter(c => c.parentId != null).map((subCat, index) => {
+                const count = products.filter(p => Number(p.categoryId) === Number(subCat.categoryId)).length;
+                const total = products.length || stats.totalProducts || 1;
+                const percent = Math.round((count / total) * 100);
+                const parentObj = categories.find(pc => Number(pc.categoryId) === Number(subCat.parentId));
+                const parentShort = (parentObj?.categoryName || subCat.parentName || '').split('(')[0].trim();
+                const colors = ['bg-[#248277]', 'bg-[#358F80]', 'bg-[#56AB91]', 'bg-[#67B99A]', 'bg-[#78C6A3]', 'bg-[#036666]'];
+                const barColor = colors[index % colors.length];
+
+                return (
+                  <div
+                    key={subCat.categoryId}
+                    onClick={() => onNavigate('products', subCat.categoryId)}
+                    className="text-xs cursor-pointer group hover:bg-[#F0FAF5]/60 p-1.5 -mx-1.5 rounded-xl transition-colors"
+                  >
+                    <div className="flex justify-between items-center font-semibold text-slate-700 mb-1 gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0 truncate">
+                        <span className="truncate group-hover:text-[#036666] font-bold">{subCat.categoryName}</span>
+                        {parentShort && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 shrink-0">
+                            {parentShort}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono font-bold text-[#248277] shrink-0">
+                        {count} SP ({percent}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-forest-50 overflow-hidden border border-forest-100">
+                      <div className={`h-full rounded-full ${barColor} transition-all duration-300`} style={{ width: `${percent}%` }}></div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            onClick={() => onNavigate('products')}
+            className="w-full mt-5 py-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF9F1] hover:text-[#036666] text-slate-700 text-xs font-bold transition-colors text-center border border-slate-200 cursor-pointer"
+          >
+            Xem toàn bộ danh mục sản phẩm ➜
           </button>
         </div>
       </div>
