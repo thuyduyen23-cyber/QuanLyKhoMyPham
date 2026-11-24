@@ -9,10 +9,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-<<<<<<< HEAD
-=======
-import java.util.Optional;
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -56,10 +52,6 @@ public class IImportTicketService implements ImportTicketService {
 
     private static final Set<String> SORTABLE_FIELDS = Set.of("receiptId", "receiptDate", "totalAmount", "status");
     private static final int MAX_PAGE_SIZE = 100;
-<<<<<<< HEAD
-=======
-    // Mốc mặc định khi không lọc theo ngày (tránh truyền null vào câu truy vấn)
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
     private static final LocalDate MIN_DATE = LocalDate.of(2000, 1, 1);
     private static final LocalDate MAX_DATE = LocalDate.of(2999, 12, 31);
 
@@ -71,8 +63,6 @@ public class IImportTicketService implements ImportTicketService {
     private final UserRepository userRepository;
     private final ImportTicketMapper importTicketMapper;
     private final BatchCodeGenerator batchCodeGenerator;
-
-    // ======================= LẬP PHIẾU =======================
 
     @Override
     @Transactional
@@ -87,19 +77,11 @@ public class IImportTicketService implements ImportTicketService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy nhà cung cấp với id = " + request.getSupplierId()));
 
-<<<<<<< HEAD
-=======
-        // Khóa các sản phẩm theo thứ tự id tăng dần (tránh mất dữ liệu khi nhập cùng lúc và tránh deadlock)
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
         Set<Long> productIds = request.getDetails().stream()
                 .map(ImportTicketDetailRequest::getProductId)
                 .collect(Collectors.toSet());
         Map<Long, Product> products = lockProducts(productIds);
 
-<<<<<<< HEAD
-=======
-        // Mã lô sinh từ SKU + NSX + HSD nên phải có sản phẩm rồi mới kiểm tra được dòng trùng
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
         rejectDuplicateLines(request.getDetails(), products);
 
         ImportTicket ticket = importTicketMapper.toEntity(request, supplier, employee, branch);
@@ -121,29 +103,15 @@ public class IImportTicketService implements ImportTicketService {
             ticket.addDetail(detail);
             total = total.add(detail.getSubtotal());
 
-<<<<<<< HEAD
             product.setStockQuantity(safeAdd(product.getStockQuantity(), line.getQuantity(),
                     "Tồn kho sản phẩm '" + product.getProductName() + "'"));
-=======
-            // stockQuantity = stockQuantity + importQuantity
-            product.setStockQuantity(safeAdd(product.getStockQuantity(), line.getQuantity(),
-                    "Tồn kho sản phẩm '" + product.getProductName() + "'"));
-            // Giá nhập gần nhất
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
             product.setImportPrice(detail.getUnitPrice());
         }
         ticket.setTotalAmount(total);
 
-<<<<<<< HEAD
-=======
-        // Product và Batch là entity đang được quản lý nên được ghi cùng giao dịch với phiếu.
-        // Có lỗi ở bất kỳ bước nào thì rollback toàn bộ.
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
         ImportTicket saved = importTicketRepository.save(ticket);
         return importTicketMapper.toResponse(saved);
     }
-
-    // ======================= HỦY PHIẾU =======================
 
     @Override
     @Transactional
@@ -154,10 +122,6 @@ public class IImportTicketService implements ImportTicketService {
             throw new BadRequestException("Chỉ hủy được phiếu đang ở trạng thái COMPLETED");
         }
 
-<<<<<<< HEAD
-=======
-        // Khóa sản phẩm TRƯỚC khi nạp chi tiết, để đọc được số tồn mới nhất
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
         lockProducts(importTicketDetailRepository.findProductIdsByTicketId(id));
 
         ImportTicket ticket = importTicketRepository.findWithDetailsByReceiptId(id)
@@ -188,8 +152,6 @@ public class IImportTicketService implements ImportTicketService {
         ticket.setStatus(ImportStatus.CANCELLED);
         return importTicketMapper.toResponse(ticket);
     }
-
-    // ======================= XEM / TÌM KIẾM =======================
 
     @Override
     @Transactional(readOnly = true)
@@ -232,20 +194,10 @@ public class IImportTicketService implements ImportTicketService {
         return PageResponse.from(result.map(importTicketMapper::toSummary));
     }
 
-    // ======================= HÀM PHỤ =======================
-
-<<<<<<< HEAD
-=======
-    /**
-     * Từ chối nếu 2 dòng cùng sản phẩm, cùng NSX và cùng HSD (tức cùng một lô).
-     * Cùng một lô thì phải gộp số lượng vào một dòng.
-     */
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
     private void rejectDuplicateLines(List<ImportTicketDetailRequest> lines, Map<Long, Product> products) {
         Set<String> seen = new HashSet<>();
         for (ImportTicketDetailRequest line : lines) {
             Product product = products.get(line.getProductId());
-<<<<<<< HEAD
             String code = (line.getBatchCode() != null && !line.getBatchCode().isBlank())
                     ? line.getBatchCode().trim().toUpperCase()
                     : batchCodeGenerator.generate(product, line.getManufactureDate(), line.getExpiryDate());
@@ -254,21 +206,10 @@ public class IImportTicketService implements ImportTicketService {
             }
             if (batchRepository.existsByBatchCodeIgnoreCase(code)) {
                 throw new BadRequestException("Số lô '" + code + "' đã được sử dụng ở lần nhập kho trước! Số lô phải khác nhau mỗi lần nhập kho.");
-=======
-            String code = batchCodeGenerator.generate(product, line.getManufactureDate(), line.getExpiryDate());
-            if (!seen.add(product.getProductId() + "|" + code)) {
-                throw new BadRequestException("Sản phẩm '" + product.getProductName()
-                        + "' bị lặp cùng một lô (cùng ngày sản xuất và hạn dùng) trong phiếu. "
-                        + "Hãy gộp số lượng vào một dòng");
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
             }
         }
     }
 
-<<<<<<< HEAD
-=======
-    /** Khóa dòng (SELECT ... FOR UPDATE) theo thứ tự id tăng dần. */
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
     private Map<Long, Product> lockProducts(Collection<Long> ids) {
         Map<Long, Product> map = new LinkedHashMap<>();
         for (Long productId : new TreeSet<>(ids)) {
@@ -288,7 +229,6 @@ public class IImportTicketService implements ImportTicketService {
         return (int) sum;
     }
 
-<<<<<<< HEAD
     private Batch resolveBatch(Product product, ImportTicketDetailRequest line) {
         String code = (line.getBatchCode() != null && !line.getBatchCode().isBlank())
                 ? line.getBatchCode().trim().toUpperCase()
@@ -308,44 +248,15 @@ public class IImportTicketService implements ImportTicketService {
         if (expiry.isBefore(manufacture.plusYears(3))) {
             throw new BadRequestException("Lô '" + code + "': Hạn sử dụng phải tối thiểu 3 năm kể từ ngày sản xuất (Từ "
                     + manufacture.plusYears(3) + " trở đi)!");
-=======
-    /**
-     * Mã lô được sinh theo quy tắc từ SKU + NSX + HSD; đã có lô đó thì dùng lại, chưa có thì tạo mới.
-     * Hàm này chạy khi sản phẩm đã bị khóa dòng nên không lo hai phiếu cùng tạo một lô.
-     */
-    private Batch resolveBatch(Product product, ImportTicketDetailRequest line) {
-        String code = batchCodeGenerator.generate(product, line.getManufactureDate(), line.getExpiryDate());
-        LocalDate manufacture = line.getManufactureDate();
-        LocalDate expiry = line.getExpiryDate();
-
-        if (manufacture != null && !expiry.isAfter(manufacture)) {
-            throw new BadRequestException("Lô '" + code + "': hạn dùng phải sau ngày sản xuất");
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
         }
         if (!expiry.isAfter(LocalDate.now())) {
             throw new BadRequestException("Lô '" + code + "' đã hết hạn hoặc hết hạn hôm nay, không thể nhập kho");
         }
 
-<<<<<<< HEAD
         if (batchRepository.existsByBatchCodeIgnoreCase(code)) {
             throw new BadRequestException("Số lô '" + code + "' đã tồn tại từ lần nhập kho trước! Số lô phải khác nhau mỗi lần nhập kho.");
         }
 
-=======
-        Optional<Batch> existing = batchRepository.findByProductAndBatchCode(product, code);
-        if (existing.isPresent()) {
-            Batch batch = existing.get();
-            if (conflicts(batch.getManufactureDate(), manufacture) || conflicts(batch.getExpiryDate(), expiry)) {
-                throw new BadRequestException("Lô '" + code + "' của sản phẩm '" + product.getProductName()
-                        + "' đã tồn tại với ngày sản xuất/hạn dùng khác (dữ liệu lô cũ). "
-                        + "Hãy kiểm tra lại dữ liệu lô này");
-            }
-            if (batch.getManufactureDate() == null && manufacture != null) {
-                batch.setManufactureDate(manufacture);
-            }
-            return batch;
-        }
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
         return batchRepository.save(Batch.builder()
                 .product(product)
                 .batchCode(code)
@@ -355,14 +266,6 @@ public class IImportTicketService implements ImportTicketService {
                 .build());
     }
 
-<<<<<<< HEAD
-=======
-    // Hai ngày được coi là mâu thuẫn khi cả hai đều có giá trị mà khác nhau
-    private boolean conflicts(LocalDate existing, LocalDate incoming) {
-        return existing != null && incoming != null && !existing.equals(incoming);
-    }
-
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2
     private ImportStatus parseStatus(String status) {
         if (status == null || status.isBlank()) {
             return null;
@@ -383,8 +286,4 @@ public class IImportTicketService implements ImportTicketService {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         return PageRequest.of(safePage, safeSize, Sort.by(dir, sortBy));
     }
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> 600eb599b1aeb3b0019e2f030eba1831950bb8e2

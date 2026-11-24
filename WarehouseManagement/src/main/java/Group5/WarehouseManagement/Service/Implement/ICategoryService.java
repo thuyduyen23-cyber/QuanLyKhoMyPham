@@ -111,6 +111,11 @@ public class ICategoryService implements CategoryService {
 
     private CategoryResponse toResponse(Category c) {
         long count = productRepository.findByCategoryCategoryId(c.getCategoryId()).size();
+        if (c.getSubCategories() != null && !c.getSubCategories().isEmpty()) {
+            for (Category sub : c.getSubCategories()) {
+                count += productRepository.findByCategoryCategoryId(sub.getCategoryId()).size();
+            }
+        }
         return CategoryResponse.builder()
                 .categoryId(c.getCategoryId())
                 .categoryCode(c.getCategoryCode())

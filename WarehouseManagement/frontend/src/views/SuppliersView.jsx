@@ -29,7 +29,7 @@ export default function SuppliersView() {
   // Modal State (Add & Edit)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
-  const [formData, setFormData] = useState({ supplierCode: '', name: '', phone: '', email: '', address: '' });
+  const [formData, setFormData] = useState({ name: '', phone: '', email: '', address: '' });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -58,8 +58,7 @@ export default function SuppliersView() {
 
   const openCreateModal = () => {
     setEditingSupplier(null);
-    const nextCode = `NCC-0${suppliers.length + 1}`;
-    setFormData({ supplierCode: nextCode, name: '', phone: '', email: '', address: '' });
+    setFormData({ name: '', phone: '', email: '', address: '' });
     setErrorMsg('');
     setIsModalOpen(true);
   };
@@ -67,7 +66,6 @@ export default function SuppliersView() {
   const openEditModal = (s) => {
     setEditingSupplier(s);
     setFormData({
-      supplierCode: s.supplierCode || '',
       name: s.name || '',
       phone: s.phone || '',
       email: s.email || '',
@@ -122,7 +120,6 @@ export default function SuppliersView() {
     setErrorMsg('');
     try {
       const cleanPayload = {
-        supplierCode: formData.supplierCode ? formData.supplierCode.trim().toUpperCase() : null,
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         email: formData.email.trim().toLowerCase(),
@@ -263,13 +260,8 @@ export default function SuppliersView() {
                     <div>
                       <h3 className="font-bold text-slate-900 text-sm leading-snug">{s.name}</h3>
                       <div className="flex items-center gap-1.5 mt-1">
-                        {s.supplierCode && (
-                          <span className="text-[10px] text-emerald-800 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                            MNCC: {s.supplierCode}
-                          </span>
-                        )}
-                        <span className="text-[10px] text-slate-400 font-mono bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
-                          ID: #{s.id}
+                        <span className="text-[10px] text-emerald-800 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                          ID NCC: #{s.id}
                         </span>
                       </div>
                     </div>
@@ -339,32 +331,18 @@ export default function SuppliersView() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Mã NCC</label>
-              <input
-                type="text"
-                readOnly
-                disabled
-                value={formData.supplierCode}
-                placeholder="VD: NCC-01"
-                className="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono font-bold uppercase text-slate-600 cursor-not-allowed"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Tên công ty / Nhà phân phối <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="VD: Tập đoàn Mỹ phẩm Shiseido Việt Nam"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-medium"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Tên công ty / Nhà phân phối <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              placeholder="Nhập tên công ty hoặc nhà phân phối"
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-medium"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -380,7 +358,7 @@ export default function SuppliersView() {
                   maxLength={11}
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 11) })}
-                  placeholder="VD: 02838299888"
+                  placeholder="Nhập số điện thoại liên hệ"
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-mono font-bold"
                 />
               </div>
@@ -397,7 +375,7 @@ export default function SuppliersView() {
                   required
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="VD: supply@shiseido.vn"
+                  placeholder="Nhập email doanh nghiệp"
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
                 />
               </div>
@@ -412,7 +390,7 @@ export default function SuppliersView() {
               type="text"
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              placeholder="VD: Tòa nhà Vincom Center, Quận 1, TP.HCM"
+              placeholder="Nhập địa chỉ văn phòng hoặc kho giao hàng"
               className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
             />
           </div>

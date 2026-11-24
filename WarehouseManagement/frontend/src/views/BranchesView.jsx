@@ -11,7 +11,6 @@ export default function BranchesView() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState(null);
   const [formData, setFormData] = useState({
-    branchCode: '',
     branchName: '',
     address: '',
     phoneNumber: '',
@@ -40,7 +39,6 @@ export default function BranchesView() {
   const openEditModal = (b) => {
     setEditingBranch(b);
     setFormData({
-      branchCode: b.branchCode || '',
       branchName: b.branchName,
       address: b.address || '',
       phoneNumber: b.phoneNumber || '',
@@ -53,9 +51,7 @@ export default function BranchesView() {
 
   const openCreateModal = () => {
     setEditingBranch(null);
-    const nextCode = `CN-0${branches.length + 1}`;
     setFormData({
-      branchCode: nextCode,
       branchName: '',
       address: '',
       phoneNumber: '',
@@ -112,7 +108,6 @@ export default function BranchesView() {
     try {
       const cleanPayload = {
         ...formData,
-        branchCode: formData.branchCode ? formData.branchCode.trim().toUpperCase() : null,
         branchName: formData.branchName.trim(),
         address: formData.address.trim(),
         phoneNumber: formData.phoneNumber.trim(),
@@ -199,12 +194,9 @@ export default function BranchesView() {
 
                 <h3 className="font-bold text-slate-900 text-sm leading-snug">{b.branchName}</h3>
                 <div className="flex items-center gap-2 mt-1">
-                  {b.branchCode && (
-                    <span className="text-[10px] text-[#036666] font-mono font-bold bg-[#E8F8F0] px-2 py-0.5 rounded border border-[#BDEFD4]">
-                      Mã: {b.branchCode}
-                    </span>
-                  )}
-                  <span className="text-[10px] text-slate-400 font-mono">ID Kho: #{b.branchId}</span>
+                  <span className="text-[10px] text-[#036666] font-mono font-bold bg-[#E8F8F0] px-2 py-0.5 rounded border border-[#BDEFD4]">
+                    ID Kho: #{b.branchId}
+                  </span>
                 </div>
 
                 <div className="space-y-2 text-xs text-slate-600 mt-4">
@@ -254,30 +246,16 @@ export default function BranchesView() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Mã Chi Nhánh</label>
-              <input
-                type="text"
-                readOnly
-                disabled
-                value={formData.branchCode || ''}
-                placeholder="VD: CN-01"
-                className="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono font-bold uppercase text-slate-600 cursor-not-allowed"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Tên Kho / Chi Nhánh *</label>
-              <input
-                type="text"
-                required
-                value={formData.branchName}
-                onChange={(e) => setFormData({ ...formData, branchName: e.target.value })}
-                placeholder="VD: Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-semibold"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Tên Kho / Chi Nhánh *</label>
+            <input
+              type="text"
+              required
+              value={formData.branchName}
+              onChange={(e) => setFormData({ ...formData, branchName: e.target.value })}
+              placeholder="Nhập tên kho hoặc chi nhánh"
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-semibold"
+            />
           </div>
 
           <div>
@@ -287,7 +265,7 @@ export default function BranchesView() {
               required
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              placeholder="VD: Số 124 Hoàng Hoa Thám, Ba Đình, Hà Nội"
+              placeholder="Nhập địa chỉ kho"
               className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
             />
           </div>
@@ -305,7 +283,7 @@ export default function BranchesView() {
                   maxLength={11}
                   value={formData.phoneNumber}
                   onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value.replace(/\D/g, '').slice(0, 11) })}
-                  placeholder="VD: 02438889999"
+                  placeholder="Nhập số điện thoại liên hệ"
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-mono font-bold"
                 />
               </div>
@@ -322,7 +300,7 @@ export default function BranchesView() {
                   required
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="VD: hanoi.wh@cosmetics.vn"
+                  placeholder="Nhập email điểm kho"
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
                 />
               </div>

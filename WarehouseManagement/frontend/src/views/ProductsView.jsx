@@ -141,6 +141,31 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
     return Boolean(findDuplicateProduct(name, excludeId));
   };
 
+  const isProductInCategory = (p, targetCatId) => {
+    if (!targetCatId) return true;
+    const idNum = Number(targetCatId);
+    if (Number(p.categoryId) === idNum || Number(p.parentCategoryId) === idNum) {
+      return true;
+    }
+    const subCatIds = categories
+      .filter(sc => sc.parentId != null && Number(sc.parentId) === idNum)
+      .map(sc => Number(sc.categoryId));
+    if (subCatIds.includes(Number(p.categoryId))) {
+      return true;
+    }
+    const targetCat = categories.find(c => Number(c.categoryId) === idNum);
+    if (targetCat) {
+      const tName = (targetCat.categoryName || '').trim().toLowerCase();
+      if (
+        (p.categoryName || '').trim().toLowerCase() === tName ||
+        (p.parentCategoryName || '').trim().toLowerCase() === tName
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const openCreateModal = () => {
     setEditingProduct(null);
     const firstSupplier = suppliersList[0] || null;
@@ -151,21 +176,36 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
     const defaultBrand = supplierBrands[0]?.brandName || '';
 
     const parentCats = categories.filter(c => !c.parentId);
-    const firstParent = parentCats[0] || categories[0] || null;
-    const subCats = firstParent
-      ? categories.filter(c => Number(c.parentId) === Number(firstParent.categoryId))
-      : [];
-    const firstCat = subCats.length > 0 ? subCats[0] : firstParent;
+    let chosenParent = parentCats[0] || categories[0] || null;
+    let chosenSub = null;
 
-    const autoSku = generateSKU(firstCat?.categoryId || 1, defaultBrand, products.length + 1);
+    // Nếu đang lọc theo một phân loại ngành hàng hoặc danh mục con, tự động chọn sẵn phân loại đó khi thêm sản phẩm mới
+    if (selectedCategory) {
+      const activeCat = categories.find(c => Number(c.categoryId) === Number(selectedCategory));
+      if (activeCat) {
+        if (activeCat.parentId) {
+          chosenParent = categories.find(c => Number(c.categoryId) === Number(activeCat.parentId)) || chosenParent;
+          chosenSub = activeCat;
+        } else {
+          chosenParent = activeCat;
+        }
+      }
+    }
+
+    if (!chosenSub && chosenParent) {
+      const subCats = categories.filter(c => Number(c.parentId) === Number(chosenParent.categoryId));
+      chosenSub = subCats.length > 0 ? subCats[0] : chosenParent;
+    }
+
+    const autoSku = generateSKU(chosenSub?.categoryId || 1, defaultBrand, products.length + 1);
 
     setFormData({
       sku: autoSku,
       productName: '',
       supplierId: defaultSupplierId,
       brand: defaultBrand,
-      parentCategoryId: firstParent?.categoryId || '',
-      categoryId: firstCat?.categoryId || '',
+      parentCategoryId: chosenParent?.categoryId || '',
+      categoryId: chosenSub?.categoryId || '',
       unit: 'Chai',
       minStock: 15,
       stockQuantity: 0,
@@ -229,10 +269,16 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
 
     try {
       const selectedSup = suppliersList.find(s => Number(s.id) === Number(formData.supplierId));
+      const selectedCat = categories.find(c => Number(c.categoryId) === Number(formData.categoryId));
+      const selectedParentCat = categories.find(c => Number(c.categoryId) === Number(formData.parentCategoryId));
       const payload = {
         ...formData,
         supplierId: Number(formData.supplierId),
         supplierName: selectedSup ? selectedSup.name : '',
+        parentCategoryId: Number(formData.parentCategoryId),
+        parentCategoryName: selectedParentCat ? selectedParentCat.categoryName : '',
+        categoryId: Number(formData.categoryId),
+        categoryName: selectedCat ? selectedCat.categoryName : '',
         status: 'ACTIVE', // Luôn luôn là Đang bán (ACTIVE) theo yêu cầu 11
         stockQuantity: editingProduct ? (Number(formData.stockQuantity) || 0) : 0
       };
@@ -248,7 +294,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
         );
         setTimeout(() => setDuplicateNotice(''), 8000);
       }
-      await loadProducts();
+      await Promise.all([loadCategories(), loadProducts()]);
     } catch (err) {
       setErrorMsg(err.message || 'Có lỗi xảy ra khi lưu sản phẩm');
     } finally {
@@ -317,9 +363,8 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
           matchStatusTerm;
       }
 
-      // 2. Category filter
-      const matchCategory =
-        !selectedCategory || String(p.categoryId) === String(selectedCategory);
+      // 2. Category filter (hỗ trợ cả ngành hàng cha và danh mục sản phẩm con)
+      const matchCategory = isProductInCategory(p, selectedCategory);
 
       // 3. Stock filter: Chỉ tính hàng sắp hết cho các sản phẩm đang kinh doanh (ACTIVE).
       const matchStock =
@@ -536,14 +581,17 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
             </span>
           </button>
 
-          {categories.map((c) => {
-            const count = products.filter(p => Number(p.categoryId) === Number(c.categoryId)).length;
-            const isSelected = String(selectedCategory) === String(c.categoryId);
+          {categories.filter(c => !c.parentId).map((c) => {
+            const count = products.filter(p => isProductInCategory(p, c.categoryId)).length;
+            const selectedCatObj = categories.find(cat => String(cat.categoryId) === String(selectedCategory));
+            const isSelected =
+              String(selectedCategory) === String(c.categoryId) ||
+              (selectedCatObj && String(selectedCatObj.parentId) === String(c.categoryId));
             return (
               <button
                 key={c.categoryId}
                 onClick={() => {
-                  const nextVal = isSelected ? '' : String(c.categoryId);
+                  const nextVal = String(selectedCategory) === String(c.categoryId) ? '' : String(c.categoryId);
                   setSelectedCategory(nextVal);
                   if (!nextVal && onClearCategory) onClearCategory();
                 }}
@@ -563,6 +611,58 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
             );
           })}
         </div>
+
+        {/* Hàng 2: Danh mục sản phẩm con (Subcategories) thuộc ngành hàng đang chọn */}
+        {(() => {
+          if (!selectedCategory) return null;
+          const activeCat = categories.find(c => String(c.categoryId) === String(selectedCategory));
+          if (!activeCat) return null;
+          const parentId = activeCat.parentId ? activeCat.parentId : activeCat.categoryId;
+          const parentCat = categories.find(c => Number(c.categoryId) === Number(parentId));
+          const subCats = categories.filter(c => Number(c.parentId) === Number(parentId));
+          if (subCats.length === 0) return null;
+
+          return (
+            <div className="pt-2 border-t border-slate-100 flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-thin">
+              <span className="text-[11px] font-bold text-slate-500 shrink-0">
+                Nhóm danh mục con ({parentCat?.categoryName?.split('(')[0]?.trim()}):
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedCategory(String(parentId))}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 flex items-center gap-1 cursor-pointer ${
+                  String(selectedCategory) === String(parentId)
+                    ? 'bg-[#036666] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-[#EBF9F1] hover:text-[#036666]'
+                }`}
+              >
+                <span>Tất cả</span>
+                <span className="text-[10px] opacity-80 font-mono">
+                  ({products.filter(p => isProductInCategory(p, parentId)).length})
+                </span>
+              </button>
+              {subCats.map((sc) => {
+                const subCount = products.filter(p => isProductInCategory(p, sc.categoryId)).length;
+                const isSubSelected = String(selectedCategory) === String(sc.categoryId);
+                return (
+                  <button
+                    key={sc.categoryId}
+                    type="button"
+                    onClick={() => setSelectedCategory(isSubSelected ? String(parentId) : String(sc.categoryId))}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 flex items-center gap-1 cursor-pointer ${
+                      isSubSelected
+                        ? 'bg-[#036666] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-[#EBF9F1] hover:text-[#036666]'
+                    }`}
+                  >
+                    <span>{sc.categoryName}</span>
+                    <span className="text-[10px] opacity-80 font-mono">({subCount})</span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Comprehensive Filter & Sort Bar */}
@@ -742,14 +842,22 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
 
                       {/* Category */}
                       <td className="py-3.5 px-3 font-medium text-slate-600">
-                        {p.parentCategoryName ? (
-                          <div className="flex flex-col">
-                            <span className="text-[10px] text-slate-400">{p.parentCategoryName}</span>
-                            <span>{p.categoryName}</span>
-                          </div>
-                        ) : (
-                          p.categoryName || 'Mỹ phẩm'
-                        )}
+                        {(() => {
+                          const catObj = categories.find(c => Number(c.categoryId) === Number(p.categoryId));
+                          const parentObj = categories.find(
+                            c => Number(c.categoryId) === Number(p.parentCategoryId || catObj?.parentId)
+                          );
+                          const parentLabel = p.parentCategoryName || parentObj?.categoryName || '';
+                          const catLabel = p.categoryName || catObj?.categoryName || 'Mỹ phẩm';
+                          return parentLabel && parentLabel !== catLabel ? (
+                            <div className="flex flex-col">
+                              <span className="text-[10px] text-slate-400 font-semibold">{parentLabel}</span>
+                              <span className="font-bold text-slate-700">{catLabel}</span>
+                            </div>
+                          ) : (
+                            <span className="font-bold text-slate-700">{catLabel}</span>
+                          );
+                        })()}
                       </td>
 
                       {/* Unit */}
@@ -841,7 +949,6 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
               type="text"
               readOnly
               value={formData.sku}
-              placeholder="SKU-CAT-BRAND-V1"
               className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-mono font-bold text-[#036666] uppercase cursor-not-allowed select-all"
             />
           </div>
@@ -865,8 +972,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                 }}
                 options={suppliersList.map((s) => ({
                   value: s.id,
-                  label: s.name,
-                  sublabel: s.supplierCode
+                  label: s.name
                 }))}
                 placeholder="-- Chọn nhà cung cấp --"
                 required={true}
@@ -895,7 +1001,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                     options={availableBrands.map((b) => ({
                       value: b.brandName,
                       label: b.brandName,
-                      sublabel: b.brandCode ? `${b.brandCode}${b.country ? ' • ' + b.country : ''}` : b.country
+                      sublabel: b.country || ''
                     }))}
                     placeholder={
                       !formData.supplierId
@@ -933,8 +1039,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                   .filter((c) => !c.parentId)
                   .map((c) => ({
                     value: c.categoryId,
-                    label: c.categoryName,
-                    sublabel: c.categoryCode
+                    label: c.categoryName
                   }))}
                 placeholder="-- Chọn ngành hàng --"
                 required={true}
@@ -965,8 +1070,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                     }}
                     options={categoryOptions.map((c) => ({
                       value: c.categoryId,
-                      label: c.categoryName,
-                      sublabel: c.categoryCode
+                      label: c.categoryName
                     }))}
                     placeholder={!formData.parentCategoryId ? '-- Chọn ngành hàng trước --' : '-- Chọn danh mục sản phẩm --'}
                     required={true}
@@ -993,7 +1097,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
               required
               value={formData.productName}
               onChange={(e) => setFormData({ ...formData, productName: e.target.value })}
-              placeholder="VD: Serum Phục Hồi Da La Roche-Posay Hyalu B5 30ml"
+              placeholder="Nhập tên sản phẩm mỹ phẩm"
               className={`w-full px-3.5 py-2.5 rounded-2xl bg-white border text-xs font-medium focus:ring-2 transition-all ${
                 checkDuplicateName(formData.productName, editingProduct?.productId)
                   ? 'border-amber-400 ring-2 ring-amber-500/20 text-slate-900'

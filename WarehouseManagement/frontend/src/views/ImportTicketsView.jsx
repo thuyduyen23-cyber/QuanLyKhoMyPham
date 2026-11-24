@@ -69,32 +69,11 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
   };
 
   const getUsedBatchCodes = (batchList = batches, ticketList = tickets, extraLines = []) => {
-    const used = new Set();
-    (batchList || []).forEach(b => {
-      if (b.batchCode) used.add(String(b.batchCode).trim().toUpperCase());
-    });
-    (ticketList || []).forEach(t => {
-      (t.details || []).forEach(d => {
-        if (d.batchCode) used.add(String(d.batchCode).trim().toUpperCase());
-      });
-    });
-    (extraLines || []).forEach(d => {
-      if (d.batchCode) used.add(String(d.batchCode).trim().toUpperCase());
-    });
-    return used;
+    return warehouseService.getAllUsedBatchCodes(batchList, ticketList, extraLines);
   };
 
   const generateNextBatchCode = (batchList = batches, ticketList = tickets, extraLines = []) => {
-    const used = getUsedBatchCodes(batchList, ticketList, extraLines);
-    const year = new Date().getFullYear();
-    let seq = 1;
-    while (true) {
-      const candidate = `LOT-${year}-${String(seq).padStart(2, '0')}`;
-      if (!used.has(candidate)) {
-        return candidate;
-      }
-      seq++;
-    }
+    return warehouseService.generateUniqueBatchCode(batchList, ticketList, extraLines);
   };
 
   const [details, setDetails] = useState([
@@ -232,6 +211,12 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
       const p = products.find(item => item.productId === Number(value));
       if (p) {
         next[index].unitPrice = p.importPrice || 0;
+      }
+      const otherLines = next.filter((_, idx) => idx !== index);
+      const used = getUsedBatchCodes(batches, tickets, otherLines);
+      const curCode = (next[index].batchCode || '').trim().toUpperCase();
+      if (!curCode || used.has(curCode)) {
+        next[index].batchCode = generateNextBatchCode(batches, tickets, otherLines);
       }
     }
     if (field === 'manufactureDate') {
@@ -809,7 +794,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="VD: Nhập định kỳ đầu tháng từ L'Oréal..."
+              placeholder="Nhập ghi chú phiếu nhập"
               className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
             />
           </div>
@@ -865,14 +850,28 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
                         Số lô *
                       </label>
-                      <input
-                        type="text"
-                        required
-                        value={line.batchCode}
-                        onChange={(e) => updateLine(idx, 'batchCode', e.target.value)}
-                        placeholder="VD: LOT-2026-01"
-                        className="w-full h-[38px] px-2.5 rounded-xl bg-white border border-slate-200 font-mono uppercase text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
-                      />
+                      <div className="relative">
+                        <input
+                          type="text"
+                          required
+                          value={line.batchCode}
+                          onChange={(e) => updateLine(idx, 'batchCode', e.target.value)}
+                          placeholder="Số lô sản xuất"
+                          className="w-full h-[38px] pl-2.5 pr-7 rounded-xl bg-white border border-slate-200 font-mono uppercase text-xs font-bold text-[#036666] focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                        />
+                        <button
+                          type="button"
+                          title="Tự động sinh mã lô mới không trùng"
+                          onClick={() => {
+                            const otherLines = details.filter((_, i) => i !== idx);
+                            const freshCode = generateNextBatchCode(batches, tickets, [...otherLines, { batchCode: line.batchCode }]);
+                            updateLine(idx, 'batchCode', freshCode);
+                          }}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-[#248277] hover:text-[#036666] hover:bg-[#EBF9F1] rounded-lg transition-colors cursor-pointer text-xs font-bold"
+                        >
+                          ↻
+                        </button>
+                      </div>
                     </div>
 
                     {/* Manufacture Date */}

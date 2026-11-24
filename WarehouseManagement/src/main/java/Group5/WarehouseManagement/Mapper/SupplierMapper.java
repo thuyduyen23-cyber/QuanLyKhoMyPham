@@ -11,7 +11,6 @@ public class SupplierMapper {
 
     public Supplier toEntity(SupplierRequest req) {
         return Supplier.builder()
-                .supplierCode(blankToNull(req.getSupplierCode()))
                 .name(req.getName().trim())
                 .phone(blankToNull(req.getPhone()))
                 .email(blankToNull(req.getEmail()))
@@ -20,7 +19,6 @@ public class SupplierMapper {
     }
 
     public void updateEntity(Supplier supplier, SupplierRequest req) {
-        if (req.getSupplierCode() != null) supplier.setSupplierCode(blankToNull(req.getSupplierCode()));
         supplier.setName(req.getName().trim());
         supplier.setPhone(blankToNull(req.getPhone()));
         supplier.setEmail(blankToNull(req.getEmail()));
@@ -30,7 +28,6 @@ public class SupplierMapper {
     public SupplierResponse toResponse(Supplier supplier) {
         return SupplierResponse.builder()
                 .id(supplier.getId())
-                .supplierCode(supplier.getSupplierCode())
                 .name(supplier.getName())
                 .phone(supplier.getPhone())
                 .email(supplier.getEmail())

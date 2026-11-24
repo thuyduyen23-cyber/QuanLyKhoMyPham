@@ -127,7 +127,10 @@ function syncCategoriesAndClassifyProducts(catList, prodList) {
       else if (text.includes('chanel')) p.brand = 'Chanel';
     }
 
-    const currentCat = categories.find(c => Number(c.categoryId) === Number(p.categoryId));
+    const currentCat = categories.find(c =>
+      Number(c.categoryId) === Number(p.categoryId) ||
+      (p.categoryName && norm(c.categoryName) === norm(p.categoryName))
+    );
     const isInSubCategory = currentCat && currentCat.parentId != null;
 
     let matchedSub = isInSubCategory ? currentCat : null;
@@ -156,12 +159,25 @@ function syncCategoriesAndClassifyProducts(catList, prodList) {
       }
     }
 
+    // Nếu sản phẩm cũ chỉ mới gán vào ngành hàng cha hoặc chưa phân loại, tự động gán vào danh mục con tương ứng
+    if (!matchedSub) {
+      const targetParentId = (currentCat && !currentCat.parentId)
+        ? currentCat.categoryId
+        : (p.parentCategoryId || null);
+      if (targetParentId) {
+        matchedSub = categories.find(c => Number(c.parentId) === Number(targetParentId)) || null;
+      }
+      if (!matchedSub) {
+        matchedSub = findSubCat('DM-CREAM', 'kem duong') || categories.find(c => c.parentId != null) || categories[0];
+      }
+    }
+
     if (matchedSub) {
       const parentCat = categories.find(c => Number(c.categoryId) === Number(matchedSub.parentId));
-      p.categoryId = matchedSub.categoryId;
+      p.categoryId = Number(matchedSub.categoryId);
       p.categoryName = matchedSub.categoryName;
-      p.parentCategoryId = matchedSub.parentId;
-      p.parentCategoryName = parentCat ? parentCat.categoryName : matchedSub.parentName;
+      p.parentCategoryId = parentCat ? Number(parentCat.categoryId) : (matchedSub.parentId ? Number(matchedSub.parentId) : Number(matchedSub.categoryId));
+      p.parentCategoryName = parentCat ? parentCat.categoryName : (matchedSub.parentName || matchedSub.categoryName);
     }
   });
 
@@ -357,9 +373,20 @@ export const warehouseService = {
       const expiringSoonCount = localBatches.filter(b => b.expiryStatus === 'EXPIRING_SOON').length;
       const expiredCount = localBatches.filter(b => b.expiryStatus === 'EXPIRED').length;
 
+      const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
+      localCategories = synced.categories;
+      localProducts = synced.products;
+
       const categoryDistribution = {};
-      localCategories.forEach(c => {
-        categoryDistribution[c.categoryName] = localProducts.filter(p => p.categoryId === c.categoryId).length;
+      localCategories.filter(c => !c.parentId).forEach(c => {
+        const subIds = localCategories
+          .filter(sc => Number(sc.parentId) === Number(c.categoryId))
+          .map(sc => Number(sc.categoryId));
+        categoryDistribution[c.categoryName] = localProducts.filter(
+          p => Number(p.categoryId) === Number(c.categoryId) ||
+               Number(p.parentCategoryId) === Number(c.categoryId) ||
+               subIds.includes(Number(p.categoryId))
+        ).length;
       });
 
       const stats = {
@@ -396,6 +423,9 @@ export const warehouseService = {
       isBackendLive = true;
       const synced = syncCategoriesAndClassifyProducts(localCategories, res.content || []);
       localCategories = synced.categories;
+      localProducts = synced.products;
+      setLocalData(MOCK_CATEGORIES_KEY, localCategories);
+      setLocalData(MOCK_PRODUCTS_KEY, localProducts);
       return { products: synced.products, total: res.totalElements, isLive: true };
     } catch (err) {
       isBackendLive = false;
@@ -405,13 +435,17 @@ export const warehouseService = {
       const syncedStock = syncProductStocksWithBatches(localProducts, localBatches);
       localProducts = syncedStock.products;
       localBatches = syncedStock.batches;
+      setLocalData(MOCK_CATEGORIES_KEY, localCategories);
+      setLocalData(MOCK_PRODUCTS_KEY, localProducts);
+      setLocalData(MOCK_BATCHES_KEY, localBatches);
       let list = [...localProducts];
       if (params.keyword) {
         const kw = params.keyword.toLowerCase();
         list = list.filter(p => p.productName.toLowerCase().includes(kw) || p.sku.toLowerCase().includes(kw));
       }
       if (params.categoryId) {
-        list = list.filter(p => p.categoryId === Number(params.categoryId));
+        const cid = Number(params.categoryId);
+        list = list.filter(p => Number(p.categoryId) === cid || Number(p.parentCategoryId) === cid);
       }
       if (params.status) {
         list = list.filter(p => p.status === params.status);
@@ -424,64 +458,116 @@ export const warehouseService = {
   },
 
   createProduct: async (productData) => {
+    const resolvedCat = localCategories.find(c => Number(c.categoryId) === Number(productData.categoryId));
+    const resolvedParent = localCategories.find(
+      c => Number(c.categoryId) === Number(resolvedCat?.parentId || productData.parentCategoryId)
+    );
+    const enrichedPayload = {
+      ...productData,
+      categoryId: resolvedCat ? Number(resolvedCat.categoryId) : Number(productData.categoryId),
+      categoryName: resolvedCat ? resolvedCat.categoryName : (productData.categoryName || 'Mỹ phẩm'),
+      parentCategoryId: resolvedParent
+        ? Number(resolvedParent.categoryId)
+        : (resolvedCat?.parentId ? Number(resolvedCat.parentId) : Number(productData.parentCategoryId || productData.categoryId)),
+      parentCategoryName: resolvedParent
+        ? resolvedParent.categoryName
+        : (resolvedCat?.parentName || productData.parentCategoryName || resolvedCat?.categoryName || 'Mỹ phẩm')
+    };
+
     try {
-      const res = await api.post('/products', productData);
+      const res = await api.post('/products', enrichedPayload);
       isBackendLive = true;
-      return res;
+      return {
+        ...res,
+        categoryId: enrichedPayload.categoryId,
+        categoryName: enrichedPayload.categoryName,
+        parentCategoryId: enrichedPayload.parentCategoryId,
+        parentCategoryName: enrichedPayload.parentCategoryName
+      };
     } catch (err) {
       isBackendLive = false;
-      const prodName = productData.productName?.trim();
+      const prodName = enrichedPayload.productName?.trim();
 
-      const cat = localCategories.find(c => c.categoryId === Number(productData.categoryId));
+      const cat = resolvedCat;
       const catCode = cat?.categoryCode ? cat.categoryCode.replace('DM-', '').trim() : 'GEN';
-      const brandCode = (productData.brand || 'BRAND').trim().replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-      const sku = (productData.sku && productData.sku.trim()) ? productData.sku.toUpperCase() : `SKU-${catCode}-${brandCode}-V${localProducts.length + 1}`;
+      const brandCode = (enrichedPayload.brand || 'BRAND').trim().replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const sku = (enrichedPayload.sku && enrichedPayload.sku.trim())
+        ? enrichedPayload.sku.toUpperCase()
+        : `SKU-${catCode}-${brandCode}-V${localProducts.length + 1}`;
 
       const newProduct = {
         productId: Date.now(),
         sku,
         productName: prodName,
-        brand: productData.brand ? productData.brand.trim() : 'Khác',
-        categoryId: productData.categoryId,
-        categoryName: cat ? cat.categoryName : 'Khác',
-        parentCategoryId: cat?.parentId || null,
-        parentCategoryName: cat?.parentName || null,
-        unit: productData.unit || 'Chai',
-        importPrice: Number(productData.importPrice) || 0,
-        sellingPrice: Number(productData.sellingPrice) || 0,
-        minStock: Number(productData.minStock) || 10,
-        status: 'ACTIVE', // Luôn luôn là Đang bán (ACTIVE) theo yêu cầu 11
-        stockQuantity: 0, // Cố định bằng 0 khi tạo mới, số lượng chỉ tăng khi lập Phiếu Nhập Kho
+        supplierId: enrichedPayload.supplierId ? Number(enrichedPayload.supplierId) : null,
+        supplierName: enrichedPayload.supplierName || '',
+        brand: enrichedPayload.brand ? enrichedPayload.brand.trim() : 'Khác',
+        categoryId: enrichedPayload.categoryId,
+        categoryName: enrichedPayload.categoryName,
+        parentCategoryId: enrichedPayload.parentCategoryId,
+        parentCategoryName: enrichedPayload.parentCategoryName,
+        unit: enrichedPayload.unit || 'Chai',
+        importPrice: Number(enrichedPayload.importPrice) || 0,
+        sellingPrice: Number(enrichedPayload.sellingPrice) || 0,
+        minStock: Number(enrichedPayload.minStock) || 10,
+        status: 'ACTIVE',
+        stockQuantity: 0,
         isLowStock: true,
         version: 1
       };
       localProducts.unshift(newProduct);
+      const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
+      localCategories = synced.categories;
+      localProducts = synced.products;
+      setLocalData(MOCK_CATEGORIES_KEY, localCategories);
       setLocalData(MOCK_PRODUCTS_KEY, localProducts);
       return newProduct;
     }
   },
 
   updateProduct: async (id, productData) => {
+    const resolvedCat = localCategories.find(c => Number(c.categoryId) === Number(productData.categoryId));
+    const resolvedParent = localCategories.find(
+      c => Number(c.categoryId) === Number(resolvedCat?.parentId || productData.parentCategoryId)
+    );
+    const enrichedPayload = {
+      ...productData,
+      categoryId: resolvedCat ? Number(resolvedCat.categoryId) : Number(productData.categoryId),
+      categoryName: resolvedCat ? resolvedCat.categoryName : productData.categoryName,
+      parentCategoryId: resolvedParent
+        ? Number(resolvedParent.categoryId)
+        : (resolvedCat?.parentId ? Number(resolvedCat.parentId) : Number(productData.parentCategoryId || productData.categoryId)),
+      parentCategoryName: resolvedParent
+        ? resolvedParent.categoryName
+        : (resolvedCat?.parentName || productData.parentCategoryName || resolvedCat?.categoryName)
+    };
+
     try {
-      const res = await api.put(`/products/${id}`, productData);
+      const res = await api.put(`/products/${id}`, enrichedPayload);
       isBackendLive = true;
-      return res;
+      return {
+        ...res,
+        categoryId: enrichedPayload.categoryId,
+        categoryName: enrichedPayload.categoryName,
+        parentCategoryId: enrichedPayload.parentCategoryId,
+        parentCategoryName: enrichedPayload.parentCategoryName
+      };
     } catch (err) {
       isBackendLive = false;
       const index = localProducts.findIndex(p => p.productId === Number(id));
       if (index !== -1) {
-        const cat = localCategories.find(c => c.categoryId === Number(productData.categoryId));
         localProducts[index] = {
           ...localProducts[index],
-          ...productData,
-          brand: productData.brand ? productData.brand.trim() : localProducts[index].brand,
-          status: 'ACTIVE', // Luôn duy trì ACTIVE
-          categoryName: cat ? cat.categoryName : localProducts[index].categoryName,
-          parentCategoryId: cat?.parentId || null,
-          parentCategoryName: cat?.parentName || null,
-          isLowStock: (Number(productData.stockQuantity) || 0) <= (Number(productData.minStock) || 10),
-          version: (localProducts[index].version || 1) + 1 // Optimistic locking
+          ...enrichedPayload,
+          brand: enrichedPayload.brand ? enrichedPayload.brand.trim() : localProducts[index].brand,
+          status: 'ACTIVE',
+          isLowStock: (Number(enrichedPayload.stockQuantity) || 0) <= (Number(enrichedPayload.minStock) || 10),
+          version: (localProducts[index].version || 1) + 1
         };
+        const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
+        localCategories = synced.categories;
+        localProducts = synced.products;
+        setLocalData(MOCK_CATEGORIES_KEY, localCategories);
         setLocalData(MOCK_PRODUCTS_KEY, localProducts);
         return localProducts[index];
       }
@@ -615,7 +701,20 @@ export const warehouseService = {
     try {
       const res = await api.get('/batches');
       isBackendLive = true;
-      const enriched = (Array.isArray(res) ? res : (res?.content || [])).map(enrichBatch);
+      const backendList = Array.isArray(res) ? res : (res?.content || []);
+      const seenCodes = new Set(backendList.map(b => (b.batchCode || '').trim().toUpperCase()).filter(Boolean));
+      const merged = [...backendList];
+      (localBatches || []).forEach(lb => {
+        const code = (lb.batchCode || '').trim().toUpperCase();
+        if (code && !seenCodes.has(code)) {
+          seenCodes.add(code);
+          merged.push(lb);
+        }
+      });
+      const savedCodes = getLocalData('mock_cosmetic_used_batch_codes', []);
+      const allUsed = Array.from(new Set([...savedCodes, ...Array.from(seenCodes)]));
+      setLocalData('mock_cosmetic_used_batch_codes', allUsed);
+      const enriched = merged.map(enrichBatch);
       return { batches: enriched, isLive: true };
     } catch (err) {
       isBackendLive = false;
@@ -708,6 +807,57 @@ export const warehouseService = {
   },
 
   // --- IMPORT TICKETS ---
+  getAllUsedBatchCodes: (extraBatches = [], extraTickets = [], extraLines = []) => {
+    const used = new Set();
+    const savedCodes = getLocalData('mock_cosmetic_used_batch_codes', []);
+    (savedCodes || []).forEach(c => {
+      if (c) used.add(String(c).trim().toUpperCase());
+    });
+    (localBatches || []).forEach(b => {
+      if (b?.batchCode) used.add(String(b.batchCode).trim().toUpperCase());
+    });
+    (localImports || []).forEach(t => {
+      (t?.details || []).forEach(d => {
+        if (d?.batchCode) used.add(String(d.batchCode).trim().toUpperCase());
+      });
+    });
+    (extraBatches || []).forEach(b => {
+      if (b?.batchCode) used.add(String(b.batchCode).trim().toUpperCase());
+    });
+    (extraTickets || []).forEach(t => {
+      (t?.details || []).forEach(d => {
+        if (d?.batchCode) used.add(String(d.batchCode).trim().toUpperCase());
+      });
+    });
+    (extraLines || []).forEach(d => {
+      const code = typeof d === 'string' ? d : d?.batchCode;
+      if (code) used.add(String(code).trim().toUpperCase());
+    });
+    return used;
+  },
+
+  generateUniqueBatchCode: (extraBatches = [], extraTickets = [], extraLines = []) => {
+    const used = warehouseService.getAllUsedBatchCodes(extraBatches, extraTickets, extraLines);
+    const year = new Date().getFullYear();
+    const pattern = new RegExp(`^LOT-${year}-(\\d+)$`, 'i');
+    let maxSeq = Number(getLocalData('mock_cosmetic_lot_seq', 0)) || 0;
+    used.forEach(code => {
+      const m = String(code).match(pattern);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (num > maxSeq) maxSeq = num;
+      }
+    });
+    let seq = maxSeq + 1;
+    while (true) {
+      const candidate = `LOT-${year}-${String(seq).padStart(2, '0')}`;
+      if (!used.has(candidate)) {
+        return candidate;
+      }
+      seq++;
+    }
+  },
+
   getImportTickets: async (params = {}) => {
     try {
       const query = new URLSearchParams();
@@ -716,7 +866,15 @@ export const warehouseService = {
       if (params.supplierId) query.set('supplierId', params.supplierId);
       const res = await api.get(`/import-tickets?${query.toString()}`);
       isBackendLive = true;
-      return { tickets: res.content, total: res.totalElements, isLive: true };
+      const backendTickets = res.content || [];
+      const seenIds = new Set(backendTickets.map(t => Number(t.receiptId)));
+      const merged = [...backendTickets];
+      (localImports || []).forEach(lt => {
+        if (!seenIds.has(Number(lt.receiptId))) {
+          merged.push(lt);
+        }
+      });
+      return { tickets: merged, total: merged.length, isLive: true };
     } catch (err) {
       isBackendLive = false;
       return { tickets: localImports, total: localImports.length, isLive: false };
@@ -776,12 +934,35 @@ export const warehouseService = {
       }
     }
 
+    const recordUsedBatchCodes = (detailsList) => {
+      const savedCodes = getLocalData('mock_cosmetic_used_batch_codes', []);
+      const nextSet = new Set(savedCodes);
+      const year = new Date().getFullYear();
+      const pattern = new RegExp(`^LOT-${year}-(\\d+)$`, 'i');
+      let maxSeq = Number(getLocalData('mock_cosmetic_lot_seq', 0)) || 0;
+      (detailsList || []).forEach(d => {
+        if (d?.batchCode) {
+          const code = String(d.batchCode).trim().toUpperCase();
+          nextSet.add(code);
+          const m = code.match(pattern);
+          if (m) {
+            const num = parseInt(m[1], 10);
+            if (num > maxSeq) maxSeq = num;
+          }
+        }
+      });
+      setLocalData('mock_cosmetic_used_batch_codes', Array.from(nextSet));
+      setLocalData('mock_cosmetic_lot_seq', maxSeq);
+    };
+
     try {
       const res = await api.post('/import-tickets', ticketData);
       isBackendLive = true;
+      recordUsedBatchCodes(ticketData.details);
       return res;
     } catch (err) {
       isBackendLive = false;
+      recordUsedBatchCodes(ticketData.details);
       const supp = localSuppliers.find(s => s.id === Number(ticketData.supplierId));
       let totalAmount = 0;
       const formattedDetails = ticketData.details.map((d, index) => {
@@ -1254,9 +1435,9 @@ export const warehouseService = {
       return res;
     } catch (err) {
       isBackendLive = false;
+      const maxId = localBranches.reduce((max, b) => Math.max(max, Number(b.branchId) || 0), 0);
       const newB = {
-        branchId: Date.now(),
-        branchCode: data.branchCode ? data.branchCode.trim().toUpperCase() : 'CN-' + String(Date.now()).slice(-4),
+        branchId: maxId + 1,
         ...data,
         isActive: true
       };
@@ -1268,12 +1449,62 @@ export const warehouseService = {
 
   // --- USERS ---
   getUsers: async () => {
+    const syncStaffCodes = (userList) => {
+      const list = Array.isArray(userList) ? [...userList] : [];
+      const getPrefix = (r) => {
+        const up = (r || 'STAFF').toUpperCase();
+        if (up === 'ADMIN') return 'ADMIN';
+        if (up === 'MANAGER') return 'MGR';
+        return 'STAFF';
+      };
+
+      const used = new Set();
+      list.forEach((u) => {
+        const prefix = getPrefix(u.role);
+        if (prefix === 'ADMIN') {
+          u.staffCode = 'NV-ADMIN-00';
+          used.add('NV-ADMIN-00');
+        } else if (u.staffCode && new RegExp(`^NV-${prefix}-\\d+$`, 'i').test(u.staffCode.trim())) {
+          const code = u.staffCode.trim().toUpperCase();
+          if (!used.has(code)) {
+            u.staffCode = code;
+            used.add(code);
+          } else {
+            u.staffCode = '';
+          }
+        } else {
+          u.staffCode = '';
+        }
+      });
+
+      list.forEach((u) => {
+        if (!u.staffCode) {
+          const prefix = getPrefix(u.role);
+          let seq = 1;
+          while (true) {
+            const candidate = `NV-${prefix}-${String(seq).padStart(2, '0')}`;
+            if (!used.has(candidate)) {
+              u.staffCode = candidate;
+              used.add(candidate);
+              break;
+            }
+            seq++;
+          }
+        }
+      });
+
+      return list;
+    };
+
     try {
       const res = await api.get('/admin/users');
       isBackendLive = true;
-      return { users: res.content, total: res.totalElements, isLive: true };
+      const synced = syncStaffCodes(res.content || []);
+      return { users: synced, total: res.totalElements, isLive: true };
     } catch (err) {
       isBackendLive = false;
+      localUsers = syncStaffCodes(localUsers);
+      setLocalData(MOCK_USERS_KEY, localUsers);
       return { users: localUsers, total: localUsers.length, isLive: false };
     }
   },
@@ -1282,38 +1513,56 @@ export const warehouseService = {
     if (userData.role === 'ADMIN') {
       throw new Error("Hệ thống chỉ duy trì 1 tài khoản ADMIN duy nhất, chỉ được tạo STAFF hoặc MANAGER!");
     }
+    const rolePrefix = (userData.role || 'STAFF').toUpperCase() === 'MANAGER' ? 'MGR' : 'STAFF';
+    const nextRoleCode = () => {
+      const pattern = new RegExp(`^NV-${rolePrefix}-(\\d+)$`, 'i');
+      let maxSeq = 0;
+      (localUsers || []).forEach(u => {
+        const m = (u.staffCode || '').trim().match(pattern);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (n > maxSeq) maxSeq = n;
+        }
+      });
+      return `NV-${rolePrefix}-${String(maxSeq + 1).padStart(2, '0')}`;
+    };
+    const syncedCode = (userData.staffCode && new RegExp(`^NV-${rolePrefix}-\\d+$`, 'i').test(userData.staffCode.trim()))
+      ? userData.staffCode.trim().toUpperCase()
+      : nextRoleCode();
+    const payload = { ...userData, staffCode: syncedCode };
+
     try {
-      const res = await api.post('/admin/users', userData);
+      const res = await api.post('/admin/users', payload);
       isBackendLive = true;
       return res;
     } catch (err) {
       isBackendLive = false;
       // Check duplicate username
-      if (localUsers.some(u => u.username.toLowerCase() === userData.username.trim().toLowerCase())) {
-        throw new Error(`Tên đăng nhập '${userData.username}' đã tồn tại trên hệ thống`);
+      if (localUsers.some(u => u.username.toLowerCase() === payload.username.trim().toLowerCase())) {
+        throw new Error(`Tên đăng nhập '${payload.username}' đã tồn tại trên hệ thống`);
       }
-      if (userData.citizenId && localUsers.some(u => u.citizenId && u.citizenId.trim() === userData.citizenId.trim())) {
-        throw new Error(`Số CCCD '${userData.citizenId}' đã được đăng ký bởi nhân sự khác`);
+      if (payload.citizenId && localUsers.some(u => u.citizenId && u.citizenId.trim() === payload.citizenId.trim())) {
+        throw new Error(`Số CCCD '${payload.citizenId}' đã được đăng ký bởi nhân sự khác`);
       }
-      if (userData.phoneNumber && localUsers.some(u => u.phoneNumber && u.phoneNumber.trim() === userData.phoneNumber.trim())) {
-        throw new Error(`Số điện thoại '${userData.phoneNumber}' đã được đăng ký bởi nhân sự khác`);
+      if (payload.phoneNumber && localUsers.some(u => u.phoneNumber && u.phoneNumber.trim() === payload.phoneNumber.trim())) {
+        throw new Error(`Số điện thoại '${payload.phoneNumber}' đã được đăng ký bởi nhân sự khác`);
       }
-      if (userData.email && localUsers.some(u => u.email && u.email.trim().toLowerCase() === userData.email.trim().toLowerCase())) {
-        throw new Error(`Email '${userData.email}' đã được đăng ký bởi nhân sự khác`);
+      if (payload.email && localUsers.some(u => u.email && u.email.trim().toLowerCase() === payload.email.trim().toLowerCase())) {
+        throw new Error(`Email '${payload.email}' đã được đăng ký bởi nhân sự khác`);
       }
 
-      const branch = localBranches.find(b => b.branchId === Number(userData.branchId));
+      const branch = localBranches.find(b => b.branchId === Number(payload.branchId));
       const newUser = {
         userId: Date.now(),
-        username: userData.username.trim(),
-        staffCode: userData.staffCode ? userData.staffCode.trim().toUpperCase() : 'NV' + String(Date.now()).slice(-4),
-        fullName: userData.fullName.trim(),
-        citizenId: userData.citizenId ? userData.citizenId.trim() : "",
-        phoneNumber: userData.phoneNumber ? userData.phoneNumber.trim() : "",
-        email: userData.email ? userData.email.trim() : "",
-        position: userData.position ? userData.position.trim() : "Nhân viên kiểm kho",
-        role: userData.role || "STAFF",
-        branchId: userData.branchId ? Number(userData.branchId) : 1,
+        username: payload.username.trim(),
+        staffCode: syncedCode,
+        fullName: payload.fullName.trim(),
+        citizenId: payload.citizenId ? payload.citizenId.trim() : "",
+        phoneNumber: payload.phoneNumber ? payload.phoneNumber.trim() : "",
+        email: payload.email ? payload.email.trim() : "",
+        position: payload.position ? payload.position.trim() : "Nhân viên kiểm kho",
+        role: payload.role || "STAFF",
+        branchId: payload.branchId ? Number(payload.branchId) : 1,
         branchName: branch ? branch.branchName : "Kho Tổng Hà Nội",
         active: true
       };
@@ -1353,6 +1602,20 @@ export const warehouseService = {
           throw new Error("Không thể thay đổi quyền hạn của tài khoản Quản trị viên ADMIN!");
         }
         u.role = newRole;
+        const prefix = newRole === 'MANAGER' ? 'MGR' : 'STAFF';
+        if (!u.staffCode || !new RegExp(`^NV-${prefix}-\\d+$`, 'i').test(u.staffCode.trim())) {
+          const pattern = new RegExp(`^NV-${prefix}-(\\d+)$`, 'i');
+          let maxSeq = 0;
+          localUsers.forEach(item => {
+            if (item.userId === Number(userId)) return;
+            const m = (item.staffCode || '').trim().match(pattern);
+            if (m) {
+              const n = parseInt(m[1], 10);
+              if (n > maxSeq) maxSeq = n;
+            }
+          });
+          u.staffCode = `NV-${prefix}-${String(maxSeq + 1).padStart(2, '0')}`;
+        }
         setLocalData(MOCK_USERS_KEY, localUsers);
         return u;
       }

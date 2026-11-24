@@ -33,7 +33,6 @@ export default function BrandsView() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBrand, setEditingBrand] = useState(null);
   const [formData, setFormData] = useState({
-    brandCode: '',
     brandName: '',
     supplierId: '',
     country: 'Pháp',
@@ -75,9 +74,7 @@ export default function BrandsView() {
   const openCreateModal = () => {
     setEditingBrand(null);
     const defaultSupId = suppliers.length > 0 ? String(suppliers[0].id) : '';
-    const nextCode = `TH-0${brands.length + 1}`;
     setFormData({
-      brandCode: nextCode,
       brandName: '',
       supplierId: defaultSupId,
       country: 'Pháp',
@@ -90,7 +87,6 @@ export default function BrandsView() {
   const openEditModal = (b) => {
     setEditingBrand(b);
     setFormData({
-      brandCode: b.brandCode || '',
       brandName: b.brandName || '',
       supplierId: b.supplierId ? String(b.supplierId) : '',
       country: b.country || 'Quốc tế',
@@ -283,7 +279,7 @@ export default function BrandsView() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm theo tên thương hiệu, mã thương hiệu (TH-...), hoặc công ty..."
+              placeholder="Tìm theo tên thương hiệu, công ty phân phối hoặc quốc gia..."
               className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-medium"
             />
           </div>
@@ -337,7 +333,7 @@ export default function BrandsView() {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
-                  <th className="py-3 px-4">Mã TH</th>
+                  <th className="py-3 px-4">ID</th>
                   <th className="py-3 px-4">Thương Hiệu (B)</th>
                   <th className="py-3 px-4">Công Ty Phân Phối (A)</th>
                   <th className="py-3 px-4">Quốc Gia</th>
@@ -351,7 +347,7 @@ export default function BrandsView() {
                   <tr key={b.brandId} className="hover:bg-[#F4FCF7] transition-colors group">
                     <td className="py-3.5 px-4 font-mono font-bold text-[#036666]">
                       <span className="bg-[#E8F8F0] px-2 py-0.5 rounded-lg border border-[#BDEFD4]">
-                        {b.brandCode}
+                        #{b.brandId}
                       </span>
                     </td>
                     <td className="py-3.5 px-4">
@@ -364,7 +360,6 @@ export default function BrandsView() {
                             <span>{b.brandName}</span>
                             <Sparkles className="w-3 h-3 text-amber-500" />
                           </div>
-                          <div className="text-[10px] text-slate-400">ID #{b.brandId}</div>
                         </div>
                       </div>
                     </td>
@@ -440,46 +435,28 @@ export default function BrandsView() {
               onChange={(val) => setFormData({ ...formData, supplierId: val })}
               options={suppliers.map((s) => ({
                 value: String(s.id),
-                label: `🏢 ${s.name} (${s.supplierCode || 'NCC'})`
+                label: `🏢 ${s.name}`
               }))}
               placeholder="-- Chọn công ty phân phối --"
               required={true}
               rounded="rounded-xl"
               searchable={suppliers.length > 3}
             />
-            <p className="text-[11px] text-slate-400 mt-1">
-              Ví dụ: Công ty TNHH L'Oréal Việt Nam, AmorePacific, Shiseido...
-            </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Mã Thương hiệu */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Mã Thương Hiệu</label>
-              <input
-                type="text"
-                readOnly
-                disabled
-                value={formData.brandCode}
-                placeholder="VD: TH-LRP"
-                className="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono font-bold uppercase text-slate-600 cursor-not-allowed"
-              />
-            </div>
-
-            {/* Tên thương hiệu (Thương hiệu B) */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Tên Thương Hiệu (Thương hiệu B) <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.brandName}
-                onChange={(e) => setFormData({ ...formData, brandName: e.target.value })}
-                placeholder="VD: La Roche-Posay, Innisfree, MAC..."
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-semibold text-slate-800"
-              />
-            </div>
+          {/* Tên thương hiệu (Thương hiệu B) */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Tên Thương Hiệu (Thương hiệu B) <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={formData.brandName}
+              onChange={(e) => setFormData({ ...formData, brandName: e.target.value })}
+              placeholder="Nhập tên thương hiệu mỹ phẩm"
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-semibold text-slate-800"
+            />
           </div>
 
           {/* Xuất xứ Quốc gia */}
@@ -514,7 +491,7 @@ export default function BrandsView() {
               rows={3}
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="VD: Chuyên các dòng dược mỹ phẩm làm dịu da, phục hồi hàng rào bảo vệ cho da nhạy cảm..."
+              placeholder="Nhập mô tả định vị thương hiệu"
               className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
             />
           </div>
@@ -549,8 +526,8 @@ export default function BrandsView() {
         <div className="space-y-4">
           <p className="text-xs text-slate-600 leading-relaxed">
             Bạn có chắc chắn muốn xóa thương hiệu{' '}
-            <strong className="text-rose-600 font-bold">"{brandToDelete?.brandName}"</strong> (Mã:{' '}
-            <span className="font-mono font-bold">{brandToDelete?.brandCode}</span>)?
+            <strong className="text-rose-600 font-bold">"{brandToDelete?.brandName}"</strong> (ID:{' '}
+            <span className="font-mono font-bold">#{brandToDelete?.brandId}</span>)?
           </p>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">

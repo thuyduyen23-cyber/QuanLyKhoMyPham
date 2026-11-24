@@ -14,7 +14,6 @@ import lombok.Setter;
 public class SupplierResponse {
 
     private Long id;
-    private String supplierCode;
     private String name;
     private String phone;
     private String email;
