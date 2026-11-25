@@ -938,7 +938,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                         options={products.map((p) => ({
                           value: p.productId,
                           label: `[${p.sku}] - ${p.productName}`,
-                          sublabel: `Thương hiệu: ${p.brand || 'N/A'} • Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
+                          sublabel: `Giá vốn: ${formatVND(p.importPrice)} • Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
                         }))}
                         placeholder="-- Chọn sản phẩm --"
                         rounded="rounded-xl"
