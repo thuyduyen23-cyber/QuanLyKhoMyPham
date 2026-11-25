@@ -47,7 +47,7 @@ export default function CustomDatePicker({
     placement: 'bottom',
   });
 
-  // Update view when value or minDate changes
+  // Update view when value or minDate/maxDate changes
   useEffect(() => {
     if (value) {
       const dt = parseDate(value);
@@ -55,14 +55,22 @@ export default function CustomDatePicker({
         setViewYear(dt.getFullYear());
         setViewMonth(dt.getMonth());
       }
-    } else if (minDate) {
-      const minDt = parseDate(minDate);
-      if (minDt) {
+    } else {
+      const now = new Date();
+      const minDt = minDate ? parseDate(minDate) : null;
+      const maxDt = maxDate ? parseDate(maxDate) : null;
+      if (minDt && now < minDt) {
         setViewYear(minDt.getFullYear());
         setViewMonth(minDt.getMonth());
+      } else if (maxDt && now > maxDt) {
+        setViewYear(maxDt.getFullYear());
+        setViewMonth(maxDt.getMonth());
+      } else {
+        setViewYear(now.getFullYear());
+        setViewMonth(now.getMonth());
       }
     }
-  }, [value, minDate]);
+  }, [value, minDate, maxDate]);
 
   // Tính toán vị trí Popup lịch qua Portal (không bị cắt cụt bởi modal hay container cha)
   const updatePosition = () => {

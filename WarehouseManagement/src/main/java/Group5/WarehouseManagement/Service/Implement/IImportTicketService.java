@@ -88,24 +88,28 @@ public class IImportTicketService implements ImportTicketService {
 
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (ImportTicketDetailRequest line : request.getDetails()) {
-            Product product = products.get(line.getProductId());
-            if (!"ACTIVE".equalsIgnoreCase(product.getStatus())) {
+            Product baseProduct = products.get(line.getProductId());
+            if (!"ACTIVE".equalsIgnoreCase(baseProduct.getStatus())) {
                 throw new BadRequestException(
-                        "Sản phẩm '" + product.getProductName() + "' đã ngừng kinh doanh, không thể nhập kho");
+                        "Sản phẩm '" + baseProduct.getProductName() + "' đã ngừng kinh doanh, không thể nhập kho");
             }
 
-            Batch batch = resolveBatch(product, line);
+            BigDecimal incomingPrice = line.getUnitPrice().setScale(2, RoundingMode.HALF_UP);
+            Product targetProduct = resolveProductByImportPrice(baseProduct, incomingPrice);
+
+            Batch batch = resolveBatch(targetProduct, line);
             batch.setQuantity(safeAdd(batch.getQuantity(), line.getQuantity(),
                     "Lô '" + batch.getBatchCode() + "'"));
 
-            ImportTicketDetail detail = importTicketMapper.toDetailEntity(line, product, batch);
-            detail.setUnitPrice(detail.getUnitPrice().setScale(2, RoundingMode.HALF_UP));
+            ImportTicketDetail detail = importTicketMapper.toDetailEntity(line, targetProduct, batch);
+            detail.setUnitPrice(incomingPrice);
             ticket.addDetail(detail);
             total = total.add(detail.getSubtotal());
 
-            product.setStockQuantity(safeAdd(product.getStockQuantity(), line.getQuantity(),
-                    "Tồn kho sản phẩm '" + product.getProductName() + "'"));
-            product.setImportPrice(detail.getUnitPrice());
+            targetProduct.setStockQuantity(safeAdd(targetProduct.getStockQuantity(), line.getQuantity(),
+                    "Tồn kho sản phẩm '" + targetProduct.getProductName() + "'"));
+            targetProduct.setImportPrice(incomingPrice);
+            productRepository.save(targetProduct);
         }
         ticket.setTotalAmount(total);
 
@@ -242,6 +246,10 @@ public class IImportTicketService implements ImportTicketService {
         if (manufacture.isAfter(LocalDate.now())) {
             throw new BadRequestException("Lô '" + code + "': Ngày sản xuất không được lớn hơn ngày hiện tại!");
         }
+        if (manufacture.isBefore(LocalDate.now().minusYears(1))) {
+            throw new BadRequestException("Lô '" + code + "': Chỉ cho phép nhập sản phẩm có ngày sản xuất trong vòng 1 năm gần đây (Từ "
+                    + LocalDate.now().minusYears(1) + " đến " + LocalDate.now() + ")!");
+        }
         if (expiry == null) {
             throw new BadRequestException("Lô '" + code + "': Vui lòng nhập đầy đủ hạn sử dụng!");
         }
@@ -264,6 +272,52 @@ public class IImportTicketService implements ImportTicketService {
                 .expiryDate(expiry)
                 .quantity(0)
                 .build());
+    }
+
+    private Product resolveProductByImportPrice(Product baseProduct, BigDecimal incomingPrice) {
+        BigDecimal existingPrice = baseProduct.getImportPrice();
+        boolean hasExistingPrice = existingPrice != null && existingPrice.compareTo(BigDecimal.ZERO) > 0;
+        boolean hasStockOrBatches = (baseProduct.getStockQuantity() != null && baseProduct.getStockQuantity() > 0)
+                || !batchRepository.findByProduct(baseProduct).isEmpty();
+
+        if (!hasExistingPrice || !hasStockOrBatches || existingPrice.compareTo(incomingPrice) == 0) {
+            return baseProduct;
+        }
+
+        // Tìm xem đã có dòng sản phẩm tách riêng nào cùng tên và cùng mức giá vốn mới này chưa
+        for (Product p : productRepository.findAll()) {
+            if (p.getProductName() != null
+                    && p.getProductName().trim().equalsIgnoreCase(baseProduct.getProductName().trim())
+                    && p.getImportPrice() != null
+                    && p.getImportPrice().compareTo(incomingPrice) == 0) {
+                return p;
+            }
+        }
+
+        // Nếu chưa có, tách riêng thành 1 dòng sản phẩm mới với giá vốn mới, giữ nguyên dòng sản phẩm và lô cũ với giá cũ
+        String baseSku = (baseProduct.getSku() != null ? baseProduct.getSku() : "SKU-SP").replaceAll("(?i)-G\\d+$", "");
+        int seq = 2;
+        String newSku = baseSku + "-G" + seq;
+        while (productRepository.existsBySku(newSku)) {
+            seq++;
+            newSku = baseSku + "-G" + seq;
+        }
+
+        Product splitProduct = Product.builder()
+                .sku(newSku)
+                .productName(baseProduct.getProductName())
+                .brand(baseProduct.getBrand())
+                .category(baseProduct.getCategory())
+                .unit(baseProduct.getUnit())
+                .importPrice(incomingPrice)
+                .sellingPrice(baseProduct.getSellingPrice() != null ? baseProduct.getSellingPrice() : BigDecimal.ZERO)
+                .minStock(baseProduct.getMinStock() != null ? baseProduct.getMinStock() : 10)
+                .maxStock(baseProduct.getMaxStock() != null ? baseProduct.getMaxStock() : 500)
+                .status("ACTIVE")
+                .stockQuantity(0)
+                .build();
+
+        return productRepository.save(splitProduct);
     }
 
     private ImportStatus parseStatus(String status) {

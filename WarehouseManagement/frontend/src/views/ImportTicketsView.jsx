@@ -56,6 +56,14 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
     return `${yyyy}-${mm}-${dd}`;
   };
 
+  const getOneYearAgoLocalStr = () => {
+    const now = new Date();
+    const yyyy = now.getFullYear() - 1;
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
   const addThreeYears = (dateStr) => {
     if (!dateStr) return '';
     const parts = dateStr.split('-');
@@ -201,8 +209,13 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
     const next = [...details];
     if (field === 'manufactureDate' && value) {
       const todayStr = getTodayLocalStr();
+      const oneYearAgoStr = getOneYearAgoLocalStr();
       if (value > todayStr) {
         setErrorMsg(`Dòng ${index + 1}: Ngày sản xuất không được lớn hơn ngày hiện tại (${todayStr})!`);
+        return;
+      }
+      if (value < oneYearAgoStr) {
+        setErrorMsg(`Dòng ${index + 1}: Chỉ cho phép nhập sản phẩm có ngày sản xuất trong vòng 1 năm gần đây (từ ${oneYearAgoStr} đến ${todayStr})!`);
         return;
       }
     }
@@ -252,6 +265,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
       }
 
       const todayStr = getTodayLocalStr();
+      const oneYearAgoStr = getOneYearAgoLocalStr();
       const existingCodes = getUsedBatchCodes(batches, tickets, []);
       const seenInTicket = new Set();
 
@@ -278,6 +292,9 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
         }
         if (d.manufactureDate > todayStr) {
           throw new Error(`Dòng ${i + 1}: Ngày sản xuất (${d.manufactureDate}) không được lớn hơn ngày hiện tại (${todayStr})!`);
+        }
+        if (d.manufactureDate < oneYearAgoStr) {
+          throw new Error(`Dòng ${i + 1}: Ngày sản xuất (${d.manufactureDate}) đã quá 1 năm! Chỉ cho phép nhập sản phẩm có ngày sản xuất trong 1 năm gần đây (từ ${oneYearAgoStr} đến ${todayStr}).`);
         }
         if (!d.expiryDate) {
           throw new Error(`Dòng ${i + 1}: Vui lòng nhập đầy đủ Hạn sử dụng (HSD)!`);
@@ -836,7 +853,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                         options={availableForLine.map((p) => ({
                           value: p.productId,
                           label: p.productName,
-                          sublabel: `${p.brand ? `[${p.brand}] ` : ''}Mã: ${p.sku} • Tồn: ${p.stockQuantity || 0} ${p.unit || ''}`
+                          sublabel: `${p.brand ? `[${p.brand}] ` : ''}Mã: ${p.sku} • Giá vốn: ${formatVND(p.importPrice)} • Tồn: ${p.stockQuantity || 0} ${p.unit || ''}`
                         }))}
                         placeholder="-- Chọn sản phẩm --"
                         rounded="rounded-xl"
@@ -882,6 +899,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                       <CustomDatePicker
                         value={line.manufactureDate}
                         onChange={(val) => updateLine(idx, 'manufactureDate', val)}
+                        minDate={getOneYearAgoLocalStr()}
                         maxDate={getTodayLocalStr()}
                         placeholder="Chọn ngày SX"
                         required={true}

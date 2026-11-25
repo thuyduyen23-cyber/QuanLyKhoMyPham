@@ -421,12 +421,22 @@ export const warehouseService = {
 
       const res = await api.get(`/products?${query.toString()}`);
       isBackendLive = true;
-      const synced = syncCategoriesAndClassifyProducts(localCategories, res.content || []);
+      const backendProducts = res.content || [];
+      const seenSkus = new Set(backendProducts.map(p => (p.sku || '').trim().toUpperCase()).filter(Boolean));
+      const mergedProducts = [...backendProducts];
+      (localProducts || []).forEach(lp => {
+        const sku = (lp.sku || '').trim().toUpperCase();
+        if (sku && !seenSkus.has(sku)) {
+          seenSkus.add(sku);
+          mergedProducts.push(lp);
+        }
+      });
+      const synced = syncCategoriesAndClassifyProducts(localCategories, mergedProducts);
       localCategories = synced.categories;
       localProducts = synced.products;
       setLocalData(MOCK_CATEGORIES_KEY, localCategories);
       setLocalData(MOCK_PRODUCTS_KEY, localProducts);
-      return { products: synced.products, total: res.totalElements, isLive: true };
+      return { products: synced.products, total: synced.products.length, isLive: true };
     } catch (err) {
       isBackendLive = false;
       const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
@@ -891,6 +901,7 @@ export const warehouseService = {
 
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const oneYearAgoStr = `${now.getFullYear() - 1}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const seenCodes = new Set();
 
     for (let i = 0; i < ticketData.details.length; i++) {
@@ -917,6 +928,9 @@ export const warehouseService = {
       }
       if (d.manufactureDate > todayStr) {
         throw new Error(`Dòng ${i + 1}: Ngày sản xuất (${d.manufactureDate}) không được lớn hơn ngày hiện tại (${todayStr})!`);
+      }
+      if (d.manufactureDate < oneYearAgoStr) {
+        throw new Error(`Dòng ${i + 1}: Ngày sản xuất (${d.manufactureDate}) đã quá 1 năm! Chỉ cho phép nhập sản phẩm có ngày sản xuất trong vòng 1 năm gần đây (từ ${oneYearAgoStr} đến ${todayStr}).`);
       }
       if (!d.expiryDate) {
         throw new Error(`Dòng ${i + 1}: Vui lòng nhập đầy đủ Hạn sử dụng (HSD)!`);
@@ -966,44 +980,91 @@ export const warehouseService = {
       const supp = localSuppliers.find(s => s.id === Number(ticketData.supplierId));
       let totalAmount = 0;
       const formattedDetails = ticketData.details.map((d, index) => {
-        const prod = localProducts.find(p => p.productId === Number(d.productId));
-        const sub = (Number(d.quantity) || 0) * (Number(d.unitPrice) || 0);
+        const baseProd = localProducts.find(p => Number(p.productId) === Number(d.productId));
+        const incomingPrice = Number(d.unitPrice) || 0;
+        const incomingQty = Number(d.quantity) || 0;
+        const sub = incomingQty * incomingPrice;
         totalAmount += sub;
 
-        // Auto update product stock & importPrice
-        if (prod) {
-          prod.stockQuantity = (prod.stockQuantity || 0) + Number(d.quantity);
-          prod.importPrice = Number(d.unitPrice);
+        let targetProd = baseProd;
+        if (baseProd) {
+          const existingPrice = Number(baseProd.importPrice) || 0;
+          const hasExistingBatchesOrStock =
+            (Number(baseProd.stockQuantity) || 0) > 0 ||
+            (localBatches || []).some(b => Number(b.productId) === Number(baseProd.productId));
+
+          if (existingPrice > 0 && hasExistingBatchesOrStock && existingPrice !== incomingPrice) {
+            // Tìm xem đã có dòng sản phẩm tách riêng nào cùng tên và cùng mức giá vốn mới này chưa
+            const samePriceProd = localProducts.find(
+              p =>
+                (p.productName || '').trim().toLowerCase() === (baseProd.productName || '').trim().toLowerCase() &&
+                Number(p.importPrice) === incomingPrice
+            );
+            if (samePriceProd) {
+              targetProd = samePriceProd;
+              targetProd.stockQuantity = (Number(targetProd.stockQuantity) || 0) + incomingQty;
+              targetProd.isLowStock = targetProd.stockQuantity <= (Number(targetProd.minStock) || 10);
+            } else {
+              // Tách riêng thành 1 dòng sản phẩm mới với giá vốn mới, giữ nguyên dòng sản phẩm và lô cũ với giá cũ
+              const baseSku = (baseProd.sku || 'SKU-SP').replace(/-G\d+$/i, '');
+              let variantSeq = 2;
+              let candidateSku = `${baseSku}-G${variantSeq}`;
+              while (localProducts.some(p => (p.sku || '').toUpperCase() === candidateSku.toUpperCase())) {
+                variantSeq++;
+                candidateSku = `${baseSku}-G${variantSeq}`;
+              }
+              const newSplitProd = {
+                ...baseProd,
+                productId: Date.now() + Math.floor(Math.random() * 100000) + index + 10,
+                sku: candidateSku,
+                importPrice: incomingPrice,
+                stockQuantity: incomingQty,
+                isLowStock: incomingQty <= (Number(baseProd.minStock) || 10),
+                status: 'ACTIVE',
+                version: 1
+              };
+              localProducts.unshift(newSplitProd);
+              targetProd = newSplitProd;
+            }
+          } else {
+            // Sản phẩm mới chưa nhập lần nào hoặc nhập cùng mức giá vốn cũ
+            targetProd.stockQuantity = (Number(targetProd.stockQuantity) || 0) + incomingQty;
+            targetProd.importPrice = incomingPrice;
+            targetProd.isLowStock = targetProd.stockQuantity <= (Number(targetProd.minStock) || 10);
+          }
         }
 
-        // Create new unique batch
+        // Create new unique batch gắn với dòng sản phẩm tương ứng (targetProd) và lưu rõ đơn giá nhập của lô
         const code = d.batchCode.trim().toUpperCase();
         const exp = d.expiryDate ? new Date(d.expiryDate) : new Date();
         const diffDays = Math.ceil((exp - new Date()) / (1000 * 60 * 60 * 24));
+        const targetProductId = targetProd ? targetProd.productId : d.productId;
         localBatches.push({
           batchId: Date.now() + index,
-          productId: d.productId,
-          productName: prod ? prod.productName : "Sản phẩm",
-          sku: prod ? prod.sku : "SKU",
+          productId: targetProductId,
+          productName: targetProd ? targetProd.productName : "Sản phẩm",
+          sku: targetProd ? targetProd.sku : "SKU",
           batchCode: code,
           manufactureDate: d.manufactureDate || null,
           expiryDate: d.expiryDate,
-          quantity: Number(d.quantity),
+          quantity: incomingQty,
+          unitPrice: incomingPrice,
+          importPrice: incomingPrice,
           daysUntilExpiry: diffDays,
           expiryStatus: diffDays < 0 ? 'EXPIRED' : (diffDays <= 60 ? 'EXPIRING_SOON' : 'VALID')
         });
 
         return {
           id: Date.now() + index,
-          productId: d.productId,
-          productName: prod ? prod.productName : "Sản phẩm mỹ phẩm",
-          sku: prod ? prod.sku : "SKU",
-          unit: prod ? prod.unit : "Hộp",
+          productId: targetProductId,
+          productName: targetProd ? targetProd.productName : "Sản phẩm mỹ phẩm",
+          sku: targetProd ? targetProd.sku : "SKU",
+          unit: targetProd ? targetProd.unit : "Hộp",
           batchCode: code,
           manufactureDate: d.manufactureDate || null,
           expiryDate: d.expiryDate,
-          quantity: Number(d.quantity),
-          unitPrice: Number(d.unitPrice),
+          quantity: incomingQty,
+          unitPrice: incomingPrice,
           subtotal: sub,
         };
       });
