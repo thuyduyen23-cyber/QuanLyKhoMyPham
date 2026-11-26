@@ -272,20 +272,24 @@ let localUsers = getLocalData(MOCK_USERS_KEY, null);
 if (!localUsers || !localUsers.some(u => u.staffCode === 'NV-ADMIN-00') || localUsers.some(u => u.username === 'thuyduyen')) {
   localUsers = initialUsers;
   setLocalData(MOCK_USERS_KEY, localUsers);
-  // Cập nhật lại session currentUser nếu trước đó lưu thuyduyen
-  const curr = getCurrentUserFromStorage();
-  if (curr && (curr.username === 'thuyduyen' || curr.role === 'ADMIN')) {
-    setCurrentUserToStorage({
-      username: 'admin',
-      fullName: 'Admin',
-      role: 'ADMIN',
-      position: 'Quản trị viên Hệ thống Cấp cao',
-      phoneNumber: '0901234567',
-      citizenId: '001095012345',
-      email: 'admin@cosmetic.vn',
-      branchId: 1,
-      branchName: 'Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm'
-    });
+} else {
+  // Đảm bảo đồng bộ mật khẩu chuẩn từ DataInitializer cho 4 tài khoản gốc
+  const defaultPasswords = {
+    admin: 'admin123',
+    tiendat: 'tiendat123',
+    thanhthao: 'thanhthao123',
+    maiphuong: 'maiphuong123'
+  };
+  let updatedPw = false;
+  localUsers.forEach(u => {
+    const uname = (u.username || '').toLowerCase();
+    if (defaultPasswords[uname] && !u.password) {
+      u.password = defaultPasswords[uname];
+      updatedPw = true;
+    }
+  });
+  if (updatedPw) {
+    setLocalData(MOCK_USERS_KEY, localUsers);
   }
 }
 
@@ -311,19 +315,26 @@ export const warehouseService = {
       setCurrentUserToStorage(user);
       return { success: true, user, isLive: true };
     } catch (err) {
-      console.warn("Backend not reachable or login failed, testing demo fallback:", err.message);
-      // Demo mock fallback: hỗ trợ cả username chính thức và alias nhanh
-      const uname = (username || '').trim().toLowerCase();
-      const foundUser = localUsers.find(u => {
-        const uLower = (u.username || '').toLowerCase();
-        if (uLower === uname) return true;
-        if (uname === 'admin' && u.username === 'admin') return true;
-        if (uname === 'manager' && u.username === 'tiendat') return true;
-        if (uname === 'staff' && (u.username === 'thanhthao' || u.username === 'maiphuong')) return true;
-        return false;
-      });
+      // Nếu Backend đang chạy và trả về lỗi xác thực (401/403/400 - sai tài khoản hoặc mật khẩu), ném lỗi ngay!
+      if (err.status === 401 || err.status === 403 || err.status === 400) {
+        throw new Error(err.message || "Tài khoản hoặc mật khẩu không chính xác");
+      }
 
-      if (foundUser && password.length >= 4) {
+      console.warn("Backend not reachable, verifying against local DataInitializer credentials:", err.message);
+      const uname = (username || '').trim().toLowerCase();
+      const foundUser = localUsers.find(u => (u.username || '').toLowerCase() === uname);
+
+      const defaultPasswords = {
+        admin: 'admin123',
+        tiendat: 'tiendat123',
+        thanhthao: 'thanhthao123',
+        maiphuong: 'maiphuong123'
+      };
+      const expectedPassword = foundUser
+        ? (foundUser.password || defaultPasswords[(foundUser.username || '').toLowerCase()])
+        : null;
+
+      if (foundUser && expectedPassword && password === expectedPassword) {
         isBackendLive = false;
         const fakeToken = "mock-jwt-token-" + Date.now();
         setAuthToken(fakeToken);
@@ -341,7 +352,7 @@ export const warehouseService = {
         setCurrentUserToStorage(user);
         return { success: true, user, isLive: false };
       }
-      throw new Error(err.message || "Tài khoản hoặc mật khẩu không chính xác");
+      throw new Error("Tài khoản hoặc mật khẩu không chính xác");
     }
   },
 
@@ -1599,6 +1610,7 @@ export const warehouseService = {
       const newUser = {
         userId: Date.now(),
         username: payload.username.trim(),
+        password: payload.password || "123456",
         staffCode: syncedCode,
         fullName: payload.fullName.trim(),
         citizenId: payload.citizenId ? payload.citizenId.trim() : "",
