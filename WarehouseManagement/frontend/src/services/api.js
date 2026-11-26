@@ -45,7 +45,14 @@ async function request(endpoint, options = {}) {
   if (response.status === 401) {
     setAuthToken(null);
     setCurrentUserToStorage(null);
-    throw new Error('Hết phiên đăng nhập hoặc chưa đăng nhập (401)');
+    let errorMsg = 'Tài khoản hoặc mật khẩu không chính xác';
+    try {
+      const errorData = await response.json();
+      errorMsg = errorData.message || errorData.error || errorMsg;
+    } catch (_) {}
+    const err = new Error(errorMsg);
+    err.status = 401;
+    throw err;
   }
 
   if (!response.ok) {
@@ -54,7 +61,9 @@ async function request(endpoint, options = {}) {
       const errorData = await response.json();
       errorMsg = errorData.message || errorData.error || errorMsg;
     } catch (_) {}
-    throw new Error(errorMsg);
+    const err = new Error(errorMsg);
+    err.status = response.status;
+    throw err;
   }
 
   if (response.status === 204) {

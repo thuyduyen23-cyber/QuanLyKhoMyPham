@@ -755,6 +755,7 @@ export const initialUsers = [
   {
     userId: 1,
     username: "admin",
+    password: "admin123",
     staffCode: "NV-ADMIN-00",
     fullName: "Admin",
     role: "ADMIN",
@@ -769,6 +770,7 @@ export const initialUsers = [
   {
     userId: 2,
     username: "tiendat",
+    password: "tiendat123",
     staffCode: "NV-MGR-01",
     fullName: "Nguyễn Quốc Tiến Đạt",
     role: "MANAGER",
@@ -783,6 +785,7 @@ export const initialUsers = [
   {
     userId: 3,
     username: "thanhthao",
+    password: "thanhthao123",
     staffCode: "NV-STAFF-01",
     fullName: "Nguyễn Thị Thanh Thảo",
     role: "STAFF",
@@ -797,6 +800,7 @@ export const initialUsers = [
   {
     userId: 4,
     username: "maiphuong",
+    password: "maiphuong123",
     staffCode: "NV-STAFF-02",
     fullName: "Đỗ Nguyễn Mai Phương",
     role: "STAFF",
