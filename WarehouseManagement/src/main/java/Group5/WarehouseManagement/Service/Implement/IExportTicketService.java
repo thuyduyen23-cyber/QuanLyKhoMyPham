@@ -106,12 +106,12 @@ public class IExportTicketService implements ExportTicketService {
                 if (!isDisposal && isExpired) {
                     throw new BadRequestException("Lô '" + selectedBatch.getBatchCode() + "' của sản phẩm '"
                             + product.getProductName() + "' đã hết hạn vào ngày " + selectedBatch.getExpiryDate()
-                            + ". Nghiêm cấm xuất bán hàng đã hết hạn sử dụng!");
+                            + ". Chỉ được xuất lô hết hạn khi chọn Xuất hủy!");
                 }
 
-                if (isDisposal && !isExpired && (request.getNotes() == null || !request.getNotes().toLowerCase().contains("hỏng"))) {
+                if (isDisposal && !isExpired) {
                     throw new BadRequestException("Lô '" + selectedBatch.getBatchCode() + "' vẫn còn hạn sử dụng ("
-                            + selectedBatch.getExpiryDate() + "). Xuất hủy chỉ áp dụng cho các lô hàng đã hết hạn hoặc bị hỏng!");
+                            + selectedBatch.getExpiryDate() + "). Xuất hủy chỉ áp dụng cho các lô hàng đã hết hạn!");
                 }
             }
 
@@ -125,43 +125,57 @@ public class IExportTicketService implements ExportTicketService {
                         .filter(b -> b.getExpiryDate() != null && b.getExpiryDate().isBefore(today))
                         .collect(Collectors.toList());
                 if (availableBatches.isEmpty()) {
-                    availableBatches = productBatches;
+                    throw new BadRequestException("Sản phẩm '" + product.getProductName()
+                            + "' hiện không có lô hàng nào đã hết hạn sử dụng để xuất hủy!");
                 }
             } else {
                 availableBatches = productBatches.stream()
                         .filter(b -> b.getExpiryDate() == null || !b.getExpiryDate().isBefore(today))
                         .collect(Collectors.toList());
 
-                if (availableBatches.isEmpty() && !productBatches.isEmpty()) {
+                if (availableBatches.isEmpty()) {
                     throw new BadRequestException("Sản phẩm '" + product.getProductName()
-                            + "' hiện chỉ có các lô đã hết hạn sử dụng. Không thể xuất bán, vui lòng lập phiếu xuất hủy!");
+                            + "' hiện không có lô hàng nào còn hạn sử dụng để xuất. Các lô hết hạn chỉ được phép Xuất hủy!");
                 }
+            }
+
+            int totalValidBatchQty = availableBatches.stream()
+                    .mapToInt(b -> b.getQuantity() != null ? b.getQuantity() : 0)
+                    .sum();
+            if (line.getQuantity() > totalValidBatchQty) {
+                throw new BadRequestException(isDisposal
+                        ? "Sản phẩm '" + product.getProductName() + "' chỉ có " + totalValidBatchQty + " sản phẩm thuộc lô đã hết hạn để xuất hủy!"
+                        : "Sản phẩm '" + product.getProductName() + "' chỉ có " + totalValidBatchQty + " sản phẩm thuộc các lô còn hạn sử dụng. Các lô hết hạn chỉ được phép Xuất hủy!");
             }
 
             int needed = line.getQuantity();
             BigDecimal exportPrice = product.getImportPrice() != null ? product.getImportPrice() : (line.getUnitPrice() != null ? line.getUnitPrice() : BigDecimal.ZERO);
 
             if (line.getBatchId() != null) {
-                Batch selectedBatch = batchRepository.findById(line.getBatchId()).orElse(null);
-                if (selectedBatch != null) {
-                    int take = Math.min(selectedBatch.getQuantity() != null ? selectedBatch.getQuantity() : 0, needed);
-                    selectedBatch.setQuantity(Math.max(0, (selectedBatch.getQuantity() != null ? selectedBatch.getQuantity() : 0) - take));
-                    batchRepository.save(selectedBatch);
-
-                    ExportTicketDetail detail = ExportTicketDetail.builder()
-                            .exportTicket(ticket)
-                            .product(product)
-                            .batch(selectedBatch)
-                            .quantity(take)
-                            .unitPrice(exportPrice)
-                            .manufactureDate(selectedBatch.getManufactureDate())
-                            .expiryDate(selectedBatch.getExpiryDate())
-                            .build();
-
-                    ticket.getDetails().add(detail);
-                    needed -= take;
+                Batch selectedBatch = availableBatches.stream()
+                        .filter(b -> b.getBatchId().equals(line.getBatchId()))
+                        .findFirst()
+                        .orElseThrow(() -> new BadRequestException("Lô đã chọn không hợp lệ cho mục đích xuất hiện tại!"));
+                if (needed > (selectedBatch.getQuantity() != null ? selectedBatch.getQuantity() : 0)) {
+                    throw new BadRequestException("Số lượng xuất (" + needed + ") vượt quá tồn kho của lô '" + selectedBatch.getBatchCode() + "' (" + selectedBatch.getQuantity() + ")!");
                 }
-            } else if (!availableBatches.isEmpty()) {
+                int take = Math.min(selectedBatch.getQuantity() != null ? selectedBatch.getQuantity() : 0, needed);
+                selectedBatch.setQuantity(Math.max(0, (selectedBatch.getQuantity() != null ? selectedBatch.getQuantity() : 0) - take));
+                batchRepository.save(selectedBatch);
+
+                ExportTicketDetail detail = ExportTicketDetail.builder()
+                        .exportTicket(ticket)
+                        .product(product)
+                        .batch(selectedBatch)
+                        .quantity(take)
+                        .unitPrice(exportPrice)
+                        .manufactureDate(selectedBatch.getManufactureDate())
+                        .expiryDate(selectedBatch.getExpiryDate())
+                        .build();
+
+                ticket.getDetails().add(detail);
+                needed -= take;
+            } else {
                 for (Batch b : availableBatches) {
                     if (needed <= 0) break;
                     int take = Math.min(b.getQuantity(), needed);
@@ -181,34 +195,6 @@ public class IExportTicketService implements ExportTicketService {
                     ticket.getDetails().add(detail);
                     needed -= take;
                 }
-
-                if (needed > 0) {
-                    ExportTicketDetail detail = ExportTicketDetail.builder()
-                            .exportTicket(ticket)
-                            .product(product)
-                            .batch(null)
-                            .quantity(needed)
-                            .unitPrice(exportPrice)
-                            .manufactureDate(null)
-                            .expiryDate(null)
-                            .build();
-                    ticket.getDetails().add(detail);
-                }
-            } else {
-                Batch fallbackBatch = null;
-                if (line.getBatchId() != null) {
-                    fallbackBatch = batchRepository.findById(line.getBatchId()).orElse(null);
-                }
-                ExportTicketDetail detail = ExportTicketDetail.builder()
-                        .exportTicket(ticket)
-                        .product(product)
-                        .batch(fallbackBatch)
-                        .quantity(line.getQuantity())
-                        .unitPrice(exportPrice)
-                        .manufactureDate(fallbackBatch != null ? fallbackBatch.getManufactureDate() : null)
-                        .expiryDate(fallbackBatch != null ? fallbackBatch.getExpiryDate() : null)
-                        .build();
-                ticket.getDetails().add(detail);
             }
 
             product.setStockQuantity(currentStock - line.getQuantity());

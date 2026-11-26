@@ -339,28 +339,13 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
   // Filter & Sort Logic
   const filteredProducts = products
     .filter((p) => {
-      // 1. Keyword search (Tên mỹ phẩm, Mã SKU, Ngành hàng hoặc từ khóa trạng thái: "ngừng bán", "tạm ngưng", "đang bán")
+      // 1. Keyword search (Chỉ tìm chính xác theo Tên mỹ phẩm hoặc Mã SKU, không lấy nhầm tên danh mục)
       const kw = keyword.toLowerCase().trim();
       let matchKeyword = true;
       if (kw) {
-        const isDiscontinuedQuery = [
-          'ngừng bán', 'ngung ban', 'ngừng kinh doanh', 'ngung kinh doanh',
-          'tạm ngưng', 'tam ngung', 'ngung', 'ngừng', 'inactive', 'discontinued'
-        ].some(term => kw.includes(term));
-
-        const isActiveQuery = [
-          'đang bán', 'dang ban', 'active', 'đang kinh doanh', 'dang kinh doanh'
-        ].some(term => kw.includes(term));
-
-        const matchStatusTerm =
-          (isDiscontinuedQuery && (p.status === 'INACTIVE' || p.status === 'DISCONTINUED')) ||
-          (isActiveQuery && p.status === 'ACTIVE');
-
         matchKeyword =
           p.productName?.toLowerCase().includes(kw) ||
-          p.sku?.toLowerCase().includes(kw) ||
-          p.categoryName?.toLowerCase().includes(kw) ||
-          matchStatusTerm;
+          p.sku?.toLowerCase().includes(kw);
       }
 
       // 2. Category filter (hỗ trợ cả ngành hàng cha và danh mục sản phẩm con)
