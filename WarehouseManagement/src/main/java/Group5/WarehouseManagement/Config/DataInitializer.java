@@ -5,9 +5,12 @@ import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+//import org.springframework.context.annotation.Bean;
+//import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
 
 import Group5.WarehouseManagement.Entity.Batch;
 import Group5.WarehouseManagement.Entity.Branch;
@@ -22,7 +25,7 @@ import Group5.WarehouseManagement.Repository.ProductRepository;
 import Group5.WarehouseManagement.Repository.SupplierRepository;
 import Group5.WarehouseManagement.Repository.UserRepository;
 
-@Configuration
+/*@Configuration
 public class DataInitializer {
 
     @Bean
@@ -34,7 +37,23 @@ public class DataInitializer {
             ProductRepository productRepo,
             BatchRepository batchRepo,
             PasswordEncoder encoder) {
-        return args -> {
+        return args -> {*/
+
+@Component
+@RequiredArgsConstructor
+public class DataInitializer implements CommandLineRunner {
+
+    private final UserRepository userRepo;
+    private final BranchRepository branchRepo;
+    private final CategoryRepository categoryRepo;
+    private final SupplierRepository supplierRepo;
+    private final ProductRepository productRepo;
+    private final BatchRepository batchRepo;
+    private final PasswordEncoder encoder;
+
+    @Override
+    @Transactional
+    public void run(String... args) {
             // 1. Chi nhánh / Điểm kho
             Branch mainBranch = null;
             Branch hcmBranch = null;
@@ -332,7 +351,7 @@ public class DataInitializer {
                     productRepo.save(p);
                 }
             }
-        };
+        
     }
 
     private Category ensureCategory(CategoryRepository categoryRepo, String code, String name, String desc, Category parent) {
