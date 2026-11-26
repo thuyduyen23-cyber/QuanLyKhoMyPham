@@ -98,14 +98,13 @@ public class DataInitializer implements CommandLineRunner {
                     "Đỗ Nguyễn Mai Phương", "Chuyên viên Nghiệp vụ Xuất Nhập Kho", "STAFF",
                     "0903123404", "079201012304", "maiphuong.do@cosmetic.vn", hcmBranch != null ? hcmBranch : mainBranch);
 
-            // Đảm bảo chỉ có 1 tài khoản ADMIN duy nhất, xóa user cũ thuyduyen nếu có
-            userRepo.findByUsername("thuyduyen").ifPresent(userRepo::delete);
-            userRepo.findAll().forEach(u -> {
+            // Đảm bảo chỉ có 1 tài khoản ADMIN duy nhất
+                userRepo.findAll().forEach(u -> {
                 if (!"admin".equals(u.getUsername()) && "ADMIN".equalsIgnoreCase(u.getRole())) {
-                    u.setRole("MANAGER");
-                    userRepo.save(u);
+                        u.setRole("MANAGER");
+                        userRepo.save(u);
                 }
-            });
+                });
 
             // 3. Danh mục mỹ phẩm (5 ngành hàng cha + 10 danh mục sản phẩm con)
             Category skincare = ensureCategory(categoryRepo, "DM-SKIN", "Chăm sóc da mặt (Skincare)",
