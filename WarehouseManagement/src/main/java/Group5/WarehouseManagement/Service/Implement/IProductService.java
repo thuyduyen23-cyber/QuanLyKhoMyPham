@@ -15,7 +15,6 @@ import Group5.WarehouseManagement.DTO.Response.PageResponse;
 import Group5.WarehouseManagement.DTO.Response.ProductResponse;
 import Group5.WarehouseManagement.Entity.Category;
 import Group5.WarehouseManagement.Entity.Product;
-//import Group5.WarehouseManagement.Exception.BadRequestException;
 import Group5.WarehouseManagement.Exception.DuplicateResourceException;
 import Group5.WarehouseManagement.Exception.ResourceNotFoundException;
 import Group5.WarehouseManagement.Repository.CategoryRepository;
@@ -74,27 +73,47 @@ public class IProductService implements ProductService {
     @Override
     @Transactional
     public ProductResponse create(ProductRequest request) {
-        if (productRepository.existsBySku(request.getSku())) {
-            throw new DuplicateResourceException("Mã SKU '" + request.getSku() + "' đã tồn tại trong hệ thống");
-        }
+        String prodName = request.getProductName().trim();
 
         Category category = null;
         if (request.getCategoryId() != null) {
-            category = categoryRepository.findById(request.getCategoryId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với id = " + request.getCategoryId()));
+            category = categoryRepository.findById(request.getCategoryId()).orElse(null);
+        }
+        if (category == null && request.getParentCategoryId() != null) {
+            category = categoryRepository.findById(request.getParentCategoryId()).orElse(null);
+        }
+        if (category == null) {
+            category = categoryRepository.findAll().stream().findFirst().orElse(null);
+        }
+
+        String sku = request.getSku() != null ? request.getSku().trim().toUpperCase() : "";
+        if (sku.isBlank()) {
+            String catCode = (category != null && category.getCategoryCode() != null && !category.getCategoryCode().isBlank())
+                    ? category.getCategoryCode().replace("DM-", "").trim()
+                    : "GEN";
+            String brandCode = (request.getBrand() != null && !request.getBrand().isBlank())
+                    ? request.getBrand().trim().replaceAll("[^A-Za-z0-9]", "").toUpperCase()
+                    : "NOBRAND";
+            long seq = productRepository.count() + 1;
+            sku = "SKU-" + catCode + "-" + brandCode + "-V" + seq;
+        }
+
+        if (productRepository.existsBySku(sku)) {
+            throw new DuplicateResourceException("Mã SKU '" + sku + "' đã tồn tại trong hệ thống");
         }
 
         Product product = Product.builder()
-                .sku(request.getSku().trim().toUpperCase())
-                .productName(request.getProductName().trim())
+                .sku(sku)
+                .productName(prodName)
+                .brand(request.getBrand() != null ? request.getBrand().trim() : null)
                 .category(category)
                 .unit(request.getUnit() != null ? request.getUnit().trim() : "Hộp")
-                .importPrice(request.getImportPrice())
-                .sellingPrice(request.getSellingPrice())
+                .importPrice(request.getImportPrice() != null ? request.getImportPrice() : java.math.BigDecimal.ZERO)
+                .sellingPrice(request.getSellingPrice() != null ? request.getSellingPrice() : java.math.BigDecimal.ZERO)
                 .minStock(request.getMinStock() != null ? request.getMinStock() : 10)
                 .maxStock(request.getMaxStock() != null ? request.getMaxStock() : 500)
-                .status(request.getStatus() != null ? request.getStatus().toUpperCase() : "ACTIVE")
-                .stockQuantity(0) // Sản phẩm mới tạo luôn luôn có tồn kho ban đầu = 0; số lượng chỉ tăng khi có Phiếu Nhập Kho
+                .status("ACTIVE")
+                .stockQuantity(0)
                 .build();
 
         return toResponse(productRepository.save(product));
@@ -106,25 +125,36 @@ public class IProductService implements ProductService {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với id = " + id));
 
-        if (!product.getSku().equalsIgnoreCase(request.getSku()) && productRepository.existsBySku(request.getSku())) {
-            throw new DuplicateResourceException("Mã SKU '" + request.getSku() + "' đã tồn tại");
+        String prodName = request.getProductName().trim();
+
+        if (request.getSku() != null && !request.getSku().isBlank()) {
+            String newSku = request.getSku().trim().toUpperCase();
+            if (!product.getSku().equalsIgnoreCase(newSku) && productRepository.existsBySku(newSku)) {
+                throw new DuplicateResourceException("Mã SKU '" + newSku + "' đã tồn tại");
+            }
+            product.setSku(newSku);
         }
 
         Category category = null;
         if (request.getCategoryId() != null) {
-            category = categoryRepository.findById(request.getCategoryId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với id = " + request.getCategoryId()));
+            category = categoryRepository.findById(request.getCategoryId()).orElse(null);
+        }
+        if (category == null && request.getParentCategoryId() != null) {
+            category = categoryRepository.findById(request.getParentCategoryId()).orElse(null);
+        }
+        if (category == null) {
+            category = categoryRepository.findAll().stream().findFirst().orElse(null);
         }
 
-        product.setSku(request.getSku().trim().toUpperCase());
-        product.setProductName(request.getProductName().trim());
+        product.setProductName(prodName);
+        if (request.getBrand() != null) product.setBrand(request.getBrand().trim());
         product.setCategory(category);
         product.setUnit(request.getUnit() != null ? request.getUnit().trim() : product.getUnit());
-        product.setImportPrice(request.getImportPrice());
-        product.setSellingPrice(request.getSellingPrice());
+        if (request.getImportPrice() != null) product.setImportPrice(request.getImportPrice());
+        if (request.getSellingPrice() != null) product.setSellingPrice(request.getSellingPrice());
         if (request.getMinStock() != null) product.setMinStock(request.getMinStock());
         if (request.getMaxStock() != null) product.setMaxStock(request.getMaxStock());
-        if (request.getStatus() != null) product.setStatus(request.getStatus().toUpperCase());
+        product.setStatus("ACTIVE");
         if (request.getStockQuantity() != null) product.setStockQuantity(request.getStockQuantity());
 
         return toResponse(productRepository.save(product));
@@ -135,7 +165,6 @@ public class IProductService implements ProductService {
     public void delete(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với id = " + id));
-        // Xóa mềm: đổi status sang INACTIVE
         product.setStatus("INACTIVE");
         productRepository.save(product);
     }
@@ -156,18 +185,27 @@ public class IProductService implements ProductService {
     }
 
     private ProductResponse toResponse(Product p) {
-        // Chỉ cảnh báo sắp hết hàng nếu sản phẩm đang ở trạng thái kinh doanh bình thường (ACTIVE).
-        // Nếu sản phẩm đã ngừng bán (INACTIVE) thì hết hàng là bình thường, không cần cảnh báo.
         boolean isLow = "ACTIVE".equalsIgnoreCase(p.getStatus())
                 && p.getMinStock() != null
                 && p.getStockQuantity() != null
                 && p.getStockQuantity() <= p.getMinStock();
+
+        Long parentCatId = null;
+        String parentCatName = null;
+        if (p.getCategory() != null && p.getCategory().getParent() != null) {
+            parentCatId = p.getCategory().getParent().getCategoryId();
+            parentCatName = p.getCategory().getParent().getCategoryName();
+        }
+
         return ProductResponse.builder()
                 .productId(p.getProductId())
                 .sku(p.getSku())
                 .productName(p.getProductName())
+                .brand(p.getBrand())
                 .categoryId(p.getCategory() != null ? p.getCategory().getCategoryId() : null)
                 .categoryName(p.getCategory() != null ? p.getCategory().getCategoryName() : null)
+                .parentCategoryId(parentCatId)
+                .parentCategoryName(parentCatName)
                 .unit(p.getUnit())
                 .importPrice(p.getImportPrice())
                 .sellingPrice(p.getSellingPrice())
@@ -176,6 +214,7 @@ public class IProductService implements ProductService {
                 .status(p.getStatus())
                 .stockQuantity(p.getStockQuantity())
                 .isLowStock(isLow)
+                .version(p.getVersion())
                 .build();
     }
 }

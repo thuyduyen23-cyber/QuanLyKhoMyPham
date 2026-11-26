@@ -15,7 +15,12 @@ import {
   PackageCheck,
   DollarSign,
   TrendingUp,
-  Package
+  Package,
+  XCircle,
+  Info,
+  ShieldAlert,
+  Boxes,
+  Split
 } from 'lucide-react';
 import { warehouseService } from '../services/warehouseService';
 import { useAuth } from '../context/AuthContext';
@@ -42,7 +47,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [branchId, setBranchId] = useState('');
   const [targetBranchId, setTargetBranchId] = useState('');
-  const [exportType, setExportType] = useState('SALE');
+  const [exportType, setExportType] = useState('TRANSFER');
   const [notes, setNotes] = useState('');
   const [details, setDetails] = useState([
     {
@@ -72,22 +77,31 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
         warehouseService.getProducts(),
         warehouseService.getBatches()
       ]);
+      const loadedBatches = batchRes.batches || [];
+      const loadedProducts = (pRes.products || []).map(p => {
+        const pBatches = loadedBatches.filter(b => Number(b.productId) === Number(p.productId));
+        if (pBatches.length > 0) {
+          const sumBatchQty = pBatches.reduce((sum, b) => sum + Math.max(0, Number(b.quantity) || 0), 0);
+          return { ...p, stockQuantity: sumBatchQty };
+        }
+        return p;
+      });
       setTickets(tRes.tickets);
       setBranches(bRes.branches);
-      setProducts(pRes.products);
-      setBatches(batchRes.batches);
+      setProducts(loadedProducts);
+      setBatches(loadedBatches);
 
       if (bRes.branches.length > 0) setBranchId(bRes.branches[0].branchId);
       if (bRes.branches.length > 1) setTargetBranchId(bRes.branches[1].branchId);
-      if (pRes.products.length > 0) {
-        const prod = pRes.products[0];
-        const pBatches = batchRes.batches.filter(b => b.productId === prod.productId);
+      if (loadedProducts.length > 0) {
+        const prod = loadedProducts[0];
+        const pBatches = loadedBatches.filter(b => b.productId === prod.productId);
         setDetails([
           {
             productId: prod.productId,
             batchId: pBatches[0]?.batchId || '',
             quantity: 5,
-            unitPrice: prod.sellingPrice || 100000
+            unitPrice: prod.importPrice || 0
           }
         ]);
       }
@@ -107,7 +121,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
         productId: p ? p.productId : '',
         batchId: pBatches[0]?.batchId || '',
         quantity: 5,
-        unitPrice: p ? p.sellingPrice || 100000 : 100000
+        unitPrice: p ? (p.importPrice || 0) : 0
       }
     ]);
   };
@@ -124,7 +138,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
       const p = products.find(item => item.productId === Number(value));
       const pBatches = batches.filter(b => b.productId === Number(value));
       if (p) {
-        next[index].unitPrice = p.sellingPrice || 0;
+        next[index].unitPrice = p.importPrice || 0;
         next[index].batchId = pBatches[0]?.batchId || '';
       }
     }
@@ -143,7 +157,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
       quantity: selectedBatch.quantity
     };
 
-    // Tìm các lô tiếp theo còn hạn có tồn kho của sản phẩm này
+    // Tìm các lô tiếp theo có tồn kho của sản phẩm này
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const candidateBatches = batches
@@ -164,8 +178,6 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
     });
 
     setDetails(next);
-    setSuccessNotice(`⚡ Đã tự động tách 2 dòng: Lô [${selectedBatch.batchCode}] (${selectedBatch.quantity}) và Lô [${nextBatch ? nextBatch.batchCode : 'FEFO tiếp theo'}] (${excessQty})!`);
-    setTimeout(() => setSuccessNotice(''), 5000);
   };
 
   const calculateTotal = () => {
@@ -177,6 +189,17 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
     setSaving(true);
     setErrorMsg('');
 
+    if (!branchId) {
+      setErrorMsg('Vui lòng chọn Kho xuất hàng!');
+      setSaving(false);
+      return;
+    }
+    if (!exportType) {
+      setErrorMsg('Vui lòng chọn Mục đích xuất kho!');
+      setSaving(false);
+      return;
+    }
+
     if (exportType === 'TRANSFER') {
       if (!targetBranchId) {
         setErrorMsg('Vui lòng chọn chi nhánh tiếp nhận hàng khi xuất luân chuyển nội bộ!');
@@ -187,6 +210,66 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
         setErrorMsg('Chi nhánh tiếp nhận phải khác với chi nhánh xuất hàng!');
         setSaving(false);
         return;
+      }
+    }
+
+    if (!details || details.length === 0) {
+      setErrorMsg('Phiếu xuất kho phải có ít nhất 1 dòng sản phẩm!');
+      setSaving(false);
+      return;
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    // Kiểm tra đầy đủ thông tin và số lượng hợp lệ cho từng dòng
+    for (let i = 0; i < details.length; i++) {
+      const line = details[i];
+      if (!line.productId) {
+        setErrorMsg(`Dòng ${i + 1}: Vui lòng chọn Sản phẩm mỹ phẩm cần xuất!`);
+        setSaving(false);
+        return;
+      }
+      const prod = products.find(p => p.productId === Number(line.productId));
+      const reqQty = Number(line.quantity) || 0;
+      if (line.quantity === '' || line.quantity === null || reqQty <= 0) {
+        setErrorMsg(`Dòng ${i + 1}: Số lượng xuất của sản phẩm '${prod?.productName || 'mỹ phẩm'}' phải lớn hơn 0!`);
+        setSaving(false);
+        return;
+      }
+      if (prod && prod.stockQuantity < reqQty) {
+        setErrorMsg(`Dòng ${i + 1}: Số lượng yêu cầu xuất của '${prod.productName}' (${reqQty}) vượt quá tổng tồn kho (${prod.stockQuantity})!`);
+        setSaving(false);
+        return;
+      }
+
+      const allProdBatches = batches.filter(b => b.productId === Number(line.productId) && (b.quantity || 0) > 0);
+      const validBatches = exportType === 'DISPOSAL'
+        ? allProdBatches.filter(b => b.expiryDate && new Date(b.expiryDate) < today)
+        : allProdBatches.filter(b => !b.expiryDate || new Date(b.expiryDate) >= today);
+
+      if (validBatches.length === 0) {
+        setErrorMsg(
+          exportType === 'DISPOSAL'
+            ? `Dòng ${i + 1}: Sản phẩm '${prod?.productName}' không có lô hàng quá hạn nào để xuất hủy!`
+            : `Dòng ${i + 1}: Sản phẩm '${prod?.productName}' không có lô hàng còn hạn khả dụng để xuất!`
+        );
+        setSaving(false);
+        return;
+      }
+
+      if (line.batchId) {
+        const selBatch = validBatches.find(b => b.batchId === Number(line.batchId));
+        if (!selBatch) {
+          setErrorMsg(`Dòng ${i + 1}: Vui lòng chọn lô hàng hợp lệ cho sản phẩm '${prod?.productName}'!`);
+          setSaving(false);
+          return;
+        }
+        if (reqQty > Number(selBatch.quantity)) {
+          setErrorMsg(`Dòng ${i + 1}: Số lượng xuất (${reqQty}) vượt quá tồn kho của lô ${selBatch.batchCode} (${selBatch.quantity}). Vui lòng bấm "Tách dòng xuất kho" hoặc giảm số lượng!`);
+          setSaving(false);
+          return;
+        }
       }
     }
 
@@ -203,12 +286,14 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
           unitPrice: Number(d.unitPrice)
         }))
       };
+
       const res = await warehouseService.createExportTicket(payload, user);
       setIsModalOpen(false);
       setSuccessNotice(`Lập phiếu xuất kho #${res.receiptId} thành công! Số lượng hàng hóa trong kho đã được trừ giảm tương ứng.`);
       setTimeout(() => setSuccessNotice(''), 6000);
       await loadData();
     } catch (err) {
+      console.error("Export error caught:", err);
       setErrorMsg(err.message || 'Lỗi khi lập phiếu xuất kho');
     } finally {
       setSaving(false);
@@ -257,14 +342,13 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
 
   // Thống kê theo loại hình xuất kho trong kỳ lọc
   const exportTypeMap = {
-    SALE: { name: 'Bán lẻ / Đại lý (Thương mại)', count: 0, total: 0, quantity: 0, color: 'text-[#036666]', bg: 'bg-[#E8F8F0] border-[#BDEFD4]' },
     TRANSFER: { name: 'Luân chuyển chi nhánh (Nội bộ)', count: 0, total: 0, quantity: 0, color: 'text-purple-700', bg: 'bg-purple-50 border-purple-200' },
     DISPOSAL: { name: 'Xuất hủy tiêu chuẩn (Hỏng/Hết hạn)', count: 0, total: 0, quantity: 0, color: 'text-rose-700', bg: 'bg-rose-50 border-rose-200' },
     RETURN_SUPPLIER: { name: 'Xuất trả Nhà cung cấp', count: 0, total: 0, quantity: 0, color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200' }
   };
 
   filteredTickets.forEach((t) => {
-    const type = t.exportType || 'SALE';
+    const type = t.exportType || 'TRANSFER';
     if (!exportTypeMap[type]) {
       exportTypeMap[type] = { name: type, count: 0, total: 0, quantity: 0, color: 'text-slate-700', bg: 'bg-slate-50 border-slate-200' };
     }
@@ -404,8 +488,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                 onChange={setSelectedExportType}
                 options={[
                   { value: 'ALL', label: '📦 Tất cả loại xuất' },
-                  { value: 'SALE', label: '🛍️ Bán lẻ / Đại lý' },
-                  { value: 'TRANSFER', label: '🔄 Luân chuyển kho' },
+                  { value: 'TRANSFER', label: '🔄 Luân chuyển chi nhánh' },
                   { value: 'DISPOSAL', label: '⚠️ Xuất hủy tiêu chuẩn' },
                   { value: 'RETURN_SUPPLIER', label: '↩️ Trả nhà cung cấp' },
                 ]}
@@ -650,7 +733,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
         isOpen={!!selectedTicket}
         onClose={() => setSelectedTicket(null)}
         title={`Chi Tiết Phiếu Xuất #${selectedTicket?.receiptId}`}
-        subtitle={`Loại xuất: ${selectedTicket?.exportType === 'SALE' ? 'Bán hàng' : 'Khác'}`}
+        subtitle={`Mục đích xuất: ${selectedTicket?.exportType === 'TRANSFER' ? 'Luân chuyển chi nhánh' : selectedTicket?.exportType === 'DISPOSAL' ? 'Xuất hủy' : 'Trả nhà cung cấp'}`}
         maxWidth="max-w-3xl"
       >
         {selectedTicket && (
@@ -678,7 +761,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                     <th className="py-2 px-2 text-center">NSX</th>
                     <th className="py-2 px-2 text-center">HSD (FEFO)</th>
                     <th className="py-2 px-2 text-center">Số lượng</th>
-                    <th className="py-2 px-3 text-right">Đơn giá</th>
+                    <th className="py-2 px-3 text-right">Đơn giá vốn</th>
                     <th className="py-2 px-3 text-right">Thành tiền</th>
                   </tr>
                 </thead>
@@ -726,7 +809,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title="Lập Phiếu Xuất Kho Mỹ Phẩm"
-        subtitle="Chọn lô hàng ưu tiên theo hạn sử dụng (FEFO) và kiểm tra tồn kho"
+        subtitle="Chọn lô hàng ưu tiên theo hạn sử dụng (FEFO) hoặc chọn lô hết hạn để xuất hủy"
         maxWidth="max-w-4xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -755,7 +838,6 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                 value={exportType}
                 onChange={(val) => setExportType(val)}
                 options={[
-                  { value: 'SALE', label: '🛍️ Xuất bán lẻ / Đại lý đối tác' },
                   { value: 'TRANSFER', label: '🔄 Xuất luân chuyển chi nhánh' },
                   { value: 'DISPOSAL', label: '⚠️ Xuất hủy hàng quá hạn / Hỏng' },
                   { value: 'RETURN_SUPPLIER', label: '📦 Xuất trả nhà cung cấp' }
@@ -774,7 +856,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                   onChange={(val) => setTargetBranchId(val)}
                   options={branches
                     .filter((b) => Number(b.branchId) !== Number(branchId))
-                    .map((b) => ({ value: b.branchId, label: `Kho ${b.branchName}` }))}
+                    .map((b) => ({ value: b.branchId, label: b.branchName }))}
                   placeholder="-- Chọn chi nhánh nhận --"
                   required={true}
                   rounded="rounded-2xl"
@@ -787,7 +869,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder={exportType === 'DISPOSAL' ? 'Lý do xuất hủy (hết hạn / vỡ hỏng)...' : 'VD: Xuất cho Hasaki Beauty...'}
+                  placeholder={exportType === 'DISPOSAL' ? 'Nhập lý do xuất hủy' : 'Nhập ghi chú phiếu xuất'}
                   className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
                 />
               </div>
@@ -801,7 +883,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="VD: Điều chuyển tăng cường hàng cho chi nhánh..."
+                placeholder="Nhập ghi chú điều phối luân chuyển"
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
               />
             </div>
@@ -823,7 +905,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
               </button>
             </div>
 
-            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-[440px] overflow-y-auto pr-1">
               {details.map((line, idx) => {
                 const prod = products.find(p => p.productId === Number(line.productId));
                 const today = new Date();
@@ -833,10 +915,10 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
 
                 let availableBatches;
                 if (exportType === 'DISPOSAL') {
-                  // Xuất hủy: Chỉ hiển thị lô đã hết hạn
+                  // Xuất hủy: Hiển thị lô đã hết hạn (cho chọn lô hết hạn)
                   availableBatches = allProdBatches.filter(b => b.expiryDate && new Date(b.expiryDate) < today);
                 } else {
-                  // Xuất bán / Luân chuyển: TUYỆT ĐỐI KHÔNG HIỂN THỊ LÔ HẾT HẠN!
+                  // Xuất luân chuyển / trả hàng: Chỉ hiển thị lô còn hạn
                   availableBatches = allProdBatches.filter(b => !b.expiryDate || new Date(b.expiryDate) >= today);
                 }
 
@@ -844,43 +926,32 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                 const isBatchOverQty = selectedBatch && Number(line.quantity) > Number(selectedBatch.quantity);
 
                 return (
-                  <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2 items-center text-xs">
+                  <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2.5 items-end text-xs">
                     {/* Product */}
-                    <div className="col-span-12 sm:col-span-5">
-                      <div className="flex justify-between items-center mb-0.5">
-                        <label className="text-[10px] font-semibold text-slate-500">Sản phẩm mỹ phẩm</label>
-                        {prod && (
-                          <span className={`text-[10px] font-bold ${prod.stockQuantity < line.quantity ? 'text-rose-600' : 'text-emerald-700'}`}>
-                            Tổng tồn kho: {prod.stockQuantity} {prod.unit || ''}
-                          </span>
-                        )}
-                      </div>
+                    <div className="col-span-12 sm:col-span-4">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        Sản phẩm mỹ phẩm *
+                      </label>
                       <CustomSelect
                         value={line.productId}
                         onChange={(val) => updateLine(idx, 'productId', val)}
                         options={products.map((p) => ({
                           value: p.productId,
                           label: `[${p.sku}] - ${p.productName}`,
-                          sublabel: `Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
+                          sublabel: `Giá vốn: ${formatVND(p.importPrice)} • Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
                         }))}
                         placeholder="-- Chọn sản phẩm --"
                         rounded="rounded-xl"
+                        buttonClassName="h-[38px] !py-0 px-3"
                         searchable={true}
                       />
                     </div>
 
-                    {/* Batch Selection (FEFO suggestion) */}
+                    {/* Batch Selection */}
                     <div className="col-span-12 sm:col-span-3">
-                      <div className="flex justify-between items-center mb-0.5">
-                        <label className="text-[10px] font-semibold text-slate-500">
-                          {exportType === 'DISPOSAL' ? 'Lô xuất hủy (Quá hạn)' : 'Lô xuất (Ưu tiên FEFO)'}
-                        </label>
-                        {selectedBatch && (
-                          <span className="text-[10px] font-bold text-[#036666] bg-[#E8F8F0] px-1.5 py-0.2 rounded border border-[#BDEFD4]">
-                            Tồn lô: {selectedBatch.quantity}
-                          </span>
-                        )}
-                      </div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        {exportType === 'DISPOSAL' ? 'Lô xuất hủy (Quá hạn) *' : 'Lô xuất (Ưu tiên FEFO) *'}
+                      </label>
                       <CustomSelect
                         value={line.batchId}
                         onChange={(val) => updateLine(idx, 'batchId', val)}
@@ -894,52 +965,48 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                         ]}
                         placeholder="Chọn lô xuất..."
                         rounded="rounded-xl"
+                        buttonClassName="h-[38px] !py-0 px-3"
                       />
                     </div>
 
                     {/* Quantity */}
-                    <div className="col-span-4 sm:col-span-1">
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Số lượng</label>
+                    <div className="col-span-4 sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        Số lượng xuất *
+                      </label>
                       <input
                         type="number"
                         min="1"
                         required
                         value={line.quantity}
                         onChange={(e) => updateLine(idx, 'quantity', e.target.value)}
-                        className={`w-full px-2 py-1.5 rounded-lg bg-white border text-center font-bold text-xs ${
+                        className={`w-full h-[38px] px-2 rounded-xl bg-white border text-center font-bold text-xs ${
                           (prod && prod.stockQuantity < line.quantity) || isBatchOverQty
                             ? 'border-rose-400 bg-rose-50 text-rose-700'
-                            : 'border-slate-200'
+                            : 'border-slate-200 focus:border-[#248277]'
                         }`}
                       />
                     </div>
 
-                    {/* Unit Price */}
-                    <div className="col-span-6 sm:col-span-2">
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        {exportType === 'DISPOSAL' ? 'Giá vốn hủy (VNĐ)' : 'Đơn giá bán (VNĐ)'}
+                    {/* Unit Price & Delete Line */}
+                    <div className="col-span-8 sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        Đơn giá vốn xuất
                       </label>
-                      <input
-                        type="number"
-                        min="0"
-                        required
-                        value={line.unitPrice}
-                        onChange={(e) => updateLine(idx, 'unitPrice', e.target.value)}
-                        className="w-full px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-right text-xs"
-                      />
-                    </div>
-
-                    {/* Delete Line */}
-                    <div className="col-span-2 sm:col-span-1 text-center pt-3">
-                      <button
-                        type="button"
-                        disabled={details.length <= 1}
-                        onClick={() => removeLine(idx)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 disabled:opacity-30 rounded cursor-pointer"
-                        title="Xóa dòng này"
-                      >
-                        <Trash className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <div className="h-[38px] flex-1 min-w-0 px-3 rounded-xl bg-slate-100 border border-slate-200 font-mono font-bold text-slate-700 flex items-center justify-end text-xs">
+                          {formatVND(line.unitPrice)}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={details.length <= 1}
+                          onClick={() => removeLine(idx)}
+                          className="h-[38px] w-[34px] shrink-0 flex items-center justify-center text-slate-400 hover:text-rose-600 disabled:opacity-30 rounded-xl hover:bg-rose-50 cursor-pointer transition-colors"
+                          title="Xóa dòng này"
+                        >
+                          <Trash className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
                     {/* Tự động cảnh báo & nút tách dòng khi số lượng xuất > tồn kho của lô */}

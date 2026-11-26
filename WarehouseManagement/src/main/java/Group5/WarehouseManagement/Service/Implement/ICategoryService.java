@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import Group5.WarehouseManagement.DTO.Request.CategoryRequest;
 import Group5.WarehouseManagement.DTO.Response.CategoryResponse;
 import Group5.WarehouseManagement.Entity.Category;
+import Group5.WarehouseManagement.Exception.BadRequestException;
 import Group5.WarehouseManagement.Exception.DuplicateResourceException;
 import Group5.WarehouseManagement.Exception.ResourceNotFoundException;
 import Group5.WarehouseManagement.Repository.CategoryRepository;
@@ -44,9 +45,22 @@ public class ICategoryService implements CategoryService {
             throw new DuplicateResourceException("Danh mục '" + request.getCategoryName() + "' đã tồn tại");
         }
 
+        String code = request.getCategoryCode() != null ? request.getCategoryCode().trim().toUpperCase() : null;
+        if (code != null && !code.isBlank() && !code.startsWith("DM-")) {
+            code = "DM-" + code;
+        }
+
+        Category parent = null;
+        if (request.getParentId() != null) {
+            parent = categoryRepository.findById(request.getParentId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục cha với id = " + request.getParentId()));
+        }
+
         Category category = Category.builder()
+                .categoryCode(code)
                 .categoryName(request.getCategoryName().trim())
                 .description(request.getDescription())
+                .parent(parent)
                 .build();
 
         return toResponse(categoryRepository.save(category));
@@ -63,8 +77,26 @@ public class ICategoryService implements CategoryService {
             throw new DuplicateResourceException("Tên danh mục '" + request.getCategoryName() + "' đã tồn tại");
         }
 
+        if (request.getCategoryCode() != null) {
+            String code = request.getCategoryCode().trim().toUpperCase();
+            if (!code.isBlank() && !code.startsWith("DM-")) {
+                code = "DM-" + code;
+            }
+            category.setCategoryCode(code);
+        }
         category.setCategoryName(request.getCategoryName().trim());
         category.setDescription(request.getDescription());
+
+        if (request.getParentId() != null) {
+            if (request.getParentId().equals(id)) {
+                throw new BadRequestException("Danh mục không thể làm cha của chính nó");
+            }
+            Category parent = categoryRepository.findById(request.getParentId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục cha với id = " + request.getParentId()));
+            category.setParent(parent);
+        } else {
+            category.setParent(null);
+        }
 
         return toResponse(categoryRepository.save(category));
     }
@@ -79,10 +111,18 @@ public class ICategoryService implements CategoryService {
 
     private CategoryResponse toResponse(Category c) {
         long count = productRepository.findByCategoryCategoryId(c.getCategoryId()).size();
+        if (c.getSubCategories() != null && !c.getSubCategories().isEmpty()) {
+            for (Category sub : c.getSubCategories()) {
+                count += productRepository.findByCategoryCategoryId(sub.getCategoryId()).size();
+            }
+        }
         return CategoryResponse.builder()
                 .categoryId(c.getCategoryId())
+                .categoryCode(c.getCategoryCode())
                 .categoryName(c.getCategoryName())
                 .description(c.getDescription())
+                .parentId(c.getParent() != null ? c.getParent().getCategoryId() : null)
+                .parentName(c.getParent() != null ? c.getParent().getCategoryName() : null)
                 .productCount(count)
                 .build();
     }

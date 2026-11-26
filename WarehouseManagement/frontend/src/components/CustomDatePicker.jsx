@@ -47,7 +47,7 @@ export default function CustomDatePicker({
     placement: 'bottom',
   });
 
-  // Update view when value changes
+  // Update view when value or minDate/maxDate changes
   useEffect(() => {
     if (value) {
       const dt = parseDate(value);
@@ -55,8 +55,22 @@ export default function CustomDatePicker({
         setViewYear(dt.getFullYear());
         setViewMonth(dt.getMonth());
       }
+    } else {
+      const now = new Date();
+      const minDt = minDate ? parseDate(minDate) : null;
+      const maxDt = maxDate ? parseDate(maxDate) : null;
+      if (minDt && now < minDt) {
+        setViewYear(minDt.getFullYear());
+        setViewMonth(minDt.getMonth());
+      } else if (maxDt && now > maxDt) {
+        setViewYear(maxDt.getFullYear());
+        setViewMonth(maxDt.getMonth());
+      } else {
+        setViewYear(now.getFullYear());
+        setViewMonth(now.getMonth());
+      }
     }
-  }, [value]);
+  }, [value, minDate, maxDate]);
 
   // Tính toán vị trí Popup lịch qua Portal (không bị cắt cụt bởi modal hay container cha)
   const updatePosition = () => {
@@ -198,9 +212,23 @@ export default function CustomDatePicker({
     setIsOpen(false);
   };
 
+  const todayStr = formatDateStr(today.getFullYear(), today.getMonth(), today.getDate());
+  const isTodayAllowed = (!minDate || todayStr >= minDate) && (!maxDate || todayStr <= maxDate);
+
   const handleSelectToday = () => {
-    const dateStr = formatDateStr(today.getFullYear(), today.getMonth(), today.getDate());
-    onChange(dateStr);
+    if (!isTodayAllowed) {
+      if (minDate) {
+        const dt = parseDate(minDate);
+        if (dt) {
+          onChange(minDate);
+          setViewYear(dt.getFullYear());
+          setViewMonth(dt.getMonth());
+          setIsOpen(false);
+        }
+      }
+      return;
+    }
+    onChange(todayStr);
     setViewYear(today.getFullYear());
     setViewMonth(today.getMonth());
     setIsOpen(false);
@@ -367,17 +395,25 @@ export default function CustomDatePicker({
               today.getMonth() === viewMonth &&
               today.getDate() === item.day;
 
+            const dateStr = formatDateStr(viewYear, viewMonth, item.day);
+            const isBeforeMin = minDate && dateStr < minDate;
+            const isAfterMax = maxDate && dateStr > maxDate;
+            const isDisabledDay = isBeforeMin || isAfterMax;
+
             return (
               <button
                 key={idx}
                 type="button"
-                onClick={() => handleSelectDay(item.day)}
-                className={`py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer flex items-center justify-center ${
-                  isSelected
-                    ? 'bg-gradient-to-r from-[#248277] to-[#358F80] text-white font-bold shadow-md shadow-[#248277]/30 scale-105'
+                disabled={isDisabledDay}
+                onClick={() => !isDisabledDay && handleSelectDay(item.day)}
+                className={`py-1.5 text-xs font-semibold rounded-xl transition-all flex items-center justify-center ${
+                  isDisabledDay
+                    ? 'opacity-30 cursor-not-allowed text-slate-300'
+                    : isSelected
+                    ? 'bg-gradient-to-r from-[#248277] to-[#358F80] text-white font-bold shadow-md shadow-[#248277]/30 scale-105 cursor-pointer'
                     : isToday
-                    ? 'border border-[#248277] text-[#036666] font-bold bg-[#F0FAF5] hover:bg-[#EBF9F1]'
-                    : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666]'
+                    ? 'border border-[#248277] text-[#036666] font-bold bg-[#F0FAF5] hover:bg-[#EBF9F1] cursor-pointer'
+                    : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666] cursor-pointer'
                 }`}
               >
                 {item.day}

@@ -97,6 +97,9 @@ public class IUserService implements UserService {
         }
 
         Role role = Role.from(req.getRole());
+        if (Role.ADMIN.equals(role)) {
+            throw new BadRequestException("Hệ thống chỉ duy trì 1 tài khoản Quản trị viên (ADMIN) duy nhất. Bạn chỉ có thể tạo tài khoản QUẢN LÝ (MANAGER) hoặc NHÂN VIÊN (STAFF)!");
+        }
         if ((Role.MANAGER.equals(role) || Role.STAFF.equals(role)) && req.getBranchId() == null) {
             throw new BadRequestException("Nhân sự vai trò " + role.name() + " bắt buộc phải được gán vào một chi nhánh/điểm kho cụ thể");
         }
@@ -105,6 +108,7 @@ public class IUserService implements UserService {
 
         User user = userMapper.toEntity(req, branch);
         user.setRole(role.name());
+        user.setStaffCode(resolveRoleStaffCode(role, req.getStaffCode(), null));
         user.setPassword(passwordEncoder.encode(req.getPassword()));
 
         return userMapper.toResponse(userRepository.save(user));
@@ -115,6 +119,11 @@ public class IUserService implements UserService {
     public UserResponse update(Long id, UserUpdateRequest req) {
         User user = findUser(id);
         Role newRole = Role.from(req.getRole());
+
+        // Không được gán quyền ADMIN (chỉ cho phép MANAGER hoặc STAFF)
+        if (!Role.ADMIN.name().equals(user.getRole()) && Role.ADMIN.equals(newRole)) {
+            throw new BadRequestException("Không thể gán quyền Quản trị viên (ADMIN). Chỉ được gán QUẢN LÝ (MANAGER) hoặc NHÂN VIÊN (STAFF)!");
+        }
 
         // Không cho hạ quyền ADMIN cuối cùng
         if (Role.ADMIN.name().equals(user.getRole()) && newRole != Role.ADMIN) {
@@ -151,6 +160,7 @@ public class IUserService implements UserService {
 
         userMapper.updateEntity(user, req, resolveBranch(req.getBranchId()));
         user.setRole(newRole.name());
+        user.setStaffCode(resolveRoleStaffCode(newRole, req.getStaffCode(), user.getUserId()));
 
         if (req.getPassword() != null && !req.getPassword().isBlank()) {
             user.setPassword(passwordEncoder.encode(req.getPassword()));
@@ -165,10 +175,16 @@ public class IUserService implements UserService {
         User user = findUser(id);
         Role newRole = Role.from(roleValue);
 
-        if (Role.ADMIN.name().equals(user.getRole()) && newRole != Role.ADMIN) {
-            ensureNotLastAdmin();
+        if (Role.ADMIN.name().equals(user.getRole())) {
+            throw new BadRequestException("Tài khoản Quản trị viên (ADMIN) là duy nhất và cố định, không thể thay đổi vai trò!");
         }
+
+        if (Role.ADMIN.equals(newRole)) {
+            throw new BadRequestException("Hệ thống chỉ duy trì 1 tài khoản ADMIN duy nhất, tuyệt đối không được gán quyền ADMIN!");
+        }
+
         user.setRole(newRole.name());
+        user.setStaffCode(resolveRoleStaffCode(newRole, null, user.getUserId()));
         return userMapper.toResponse(userRepository.save(user));
     }
 
@@ -254,6 +270,35 @@ public class IUserService implements UserService {
         if (userRepository.countByRole(Role.ADMIN.name()) <= 1) {
             throw new BadRequestException("Hệ thống phải còn ít nhất một tài khoản ADMIN");
         }
+    }
+
+    private String resolveRoleStaffCode(Role role, String requestedCode, Long excludeUserId) {
+        if (Role.ADMIN.equals(role)) {
+            return "NV-ADMIN-00";
+        }
+        String prefix = Role.MANAGER.equals(role) ? "MGR" : "STAFF";
+        String expectedPattern = "^NV-" + prefix + "-\\d+$";
+        if (requestedCode != null && requestedCode.trim().toUpperCase().matches(expectedPattern)) {
+            return requestedCode.trim().toUpperCase();
+        }
+        int maxSeq = 0;
+        String extractPrefix = "NV-" + prefix + "-";
+        for (User u : userRepository.findAll()) {
+            if (excludeUserId != null && excludeUserId.equals(u.getUserId())) {
+                continue;
+            }
+            String code = u.getStaffCode();
+            if (code != null && code.trim().toUpperCase().startsWith(extractPrefix)) {
+                try {
+                    int num = Integer.parseInt(code.trim().substring(extractPrefix.length()));
+                    if (num > maxSeq) {
+                        maxSeq = num;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return String.format("NV-%s-%02d", prefix, maxSeq + 1);
     }
 
     private Pageable buildPageable(int page, int size, String sortBy, String direction) {

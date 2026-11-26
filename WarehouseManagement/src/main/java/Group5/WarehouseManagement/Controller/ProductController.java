@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import Group5.WarehouseManagement.DTO.Request.ProductRequest;
 import Group5.WarehouseManagement.DTO.Response.PageResponse;
 import Group5.WarehouseManagement.DTO.Response.ProductResponse;
-import Group5.WarehouseManagement.Service.Implement.IProductService;
+import Group5.WarehouseManagement.Service.ProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ProductController {
 
-    private final IProductService productService;
+    private final ProductService productService;
 
     @GetMapping
     public ResponseEntity<PageResponse<ProductResponse>> search(

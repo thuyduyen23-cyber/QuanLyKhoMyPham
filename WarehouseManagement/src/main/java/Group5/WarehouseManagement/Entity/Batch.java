@@ -44,4 +44,8 @@ public class Batch {
     @Column(name = "quantity")
     @Builder.Default
     private Integer quantity = 0;
+
+    @jakarta.persistence.Version
+    @Column(name = "version")
+    private Long version;
 }

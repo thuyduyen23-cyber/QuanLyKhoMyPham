@@ -40,21 +40,18 @@ public class DataInitializer {
             Branch hcmBranch = null;
             if (branchRepo.count() == 0) {
                 mainBranch = branchRepo.save(Branch.builder()
-                        .branchCode("CN-HN-01")
                         .branchName("Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm")
                         .address("Số 124 Hoàng Hoa Thám, Ba Đình, Hà Nội")
                         .phoneNumber("02438889999")
                         .isActive(true)
                         .build());
                 hcmBranch = branchRepo.save(Branch.builder()
-                        .branchCode("CN-HCM-02")
                         .branchName("Kho Chi Nhánh TP. Hồ Chí Minh")
                         .address("Số 456 Nguyễn Thị Minh Khai, Quận 3, TP.HCM")
                         .phoneNumber("02837778888")
                         .isActive(true)
                         .build());
                 branchRepo.save(Branch.builder()
-                        .branchCode("CN-DN-03")
                         .branchName("Kho Trung Chuyển Đà Nẵng")
                         .address("Số 88 Nguyễn Văn Linh, Hải Châu, Đà Nẵng")
                         .phoneNumber("02363556677")
@@ -65,10 +62,6 @@ public class DataInitializer {
                 mainBranch = list.get(0);
                 hcmBranch = list.size() > 1 ? list.get(1) : mainBranch;
             }
-
-            initOrUpdateUser(userRepo, encoder, "thuyduyen", "thuyduyen123", "NV-ADMIN-01",
-                    "Nguyễn Thị Thùy Duyên", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
-                    "0903123402", "079199012302", "thuyduyen.nguyen@cosmetic.vn", mainBranch);
             initOrUpdateUser(userRepo, encoder, "admin", "admin123", "NV-ADMIN-00",
                     "Admin", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
                     "0901234567", "001095012345", "admin@cosmetic.vn", mainBranch);
@@ -86,73 +79,71 @@ public class DataInitializer {
                     "Đỗ Nguyễn Mai Phương", "Chuyên viên Nghiệp vụ Xuất Nhập Kho", "STAFF",
                     "0903123404", "079201012304", "maiphuong.do@cosmetic.vn", hcmBranch != null ? hcmBranch : mainBranch);
 
-            // 3. Danh mục mỹ phẩm
-            Category skincare = null;
-            Category makeup = null;
-            Category haircare = null;
-            Category perfume = null;
-            Category bodycare = null;
+            // Đảm bảo chỉ có 1 tài khoản ADMIN duy nhất, xóa user cũ thuyduyen nếu có
+            userRepo.findByUsername("thuyduyen").ifPresent(userRepo::delete);
+            userRepo.findAll().forEach(u -> {
+                if (!"admin".equals(u.getUsername()) && "ADMIN".equalsIgnoreCase(u.getRole())) {
+                    u.setRole("MANAGER");
+                    userRepo.save(u);
+                }
+            });
 
-            if (categoryRepo.count() == 0) {
-                skincare = categoryRepo.save(Category.builder()
-                        .categoryCode("DM-SKIN")
-                        .categoryName("Chăm sóc da mặt (Skincare)")
-                        .description("Serum, toner, kem dưỡng ẩm, kem chống nắng, nước tẩy trang")
-                        .build());
-                makeup = categoryRepo.save(Category.builder()
-                        .categoryCode("DM-MAKEUP")
-                        .categoryName("Trang điểm (Makeup)")
-                        .description("Son môi, kem nền, phấn phủ, mascara, kẻ mắt")
-                        .build());
-                haircare = categoryRepo.save(Category.builder()
-                        .categoryCode("DM-HAIR")
-                        .categoryName("Chăm sóc tóc (Haircare)")
-                        .description("Dầu gội, dầu xả, serum dưỡng tóc, xịt bưởi kích mọc tóc")
-                        .build());
-                perfume = categoryRepo.save(Category.builder()
-                        .categoryCode("DM-PERFUME")
-                        .categoryName("Nước hoa & Hương thơm (Fragrance)")
-                        .description("Nước hoa EDP, EDT cao cấp, body mist")
-                        .build());
-                bodycare = categoryRepo.save(Category.builder()
-                        .categoryCode("DM-BODY")
-                        .categoryName("Chăm sóc cơ thể (Body Care)")
-                        .description("Sữa tắm, dưỡng thể, tẩy tế bào chết body")
-                        .build());
-            } else {
-                List<Category> cats = categoryRepo.findAll();
-                skincare = cats.get(0);
-                makeup = cats.size() > 1 ? cats.get(1) : cats.get(0);
-                haircare = cats.size() > 2 ? cats.get(2) : cats.get(0);
-                perfume = cats.size() > 3 ? cats.get(3) : cats.get(0);
-                bodycare = cats.size() > 4 ? cats.get(4) : cats.get(0);
-            }
+            // 3. Danh mục mỹ phẩm (5 ngành hàng cha + 10 danh mục sản phẩm con)
+            Category skincare = ensureCategory(categoryRepo, "DM-SKIN", "Chăm sóc da mặt (Skincare)",
+                    "Serum, toner, kem dưỡng ẩm, kem chống nắng, nước tẩy trang", null);
+            Category makeup = ensureCategory(categoryRepo, "DM-MAKEUP", "Trang điểm (Makeup)",
+                    "Son môi, kem nền, phấn phủ, mascara, kẻ mắt", null);
+            Category haircare = ensureCategory(categoryRepo, "DM-HAIR", "Chăm sóc tóc (Haircare)",
+                    "Dầu gội, dầu xả, serum dưỡng tóc, xịt bưởi kích mọc tóc", null);
+            Category perfume = ensureCategory(categoryRepo, "DM-PERFUME", "Nước hoa & Hương thơm (Fragrance)",
+                    "Nước hoa EDP, EDT cao cấp, body mist", null);
+            Category bodycare = ensureCategory(categoryRepo, "DM-BODY", "Chăm sóc cơ thể (Body Care)",
+                    "Sữa tắm, dưỡng thể, tẩy tế bào chết body", null);
+
+            Category subFoam = ensureCategory(categoryRepo, "DM-FOAM", "Sữa rửa mặt",
+                    "Sữa rửa mặt tạo bọt, gel rửa mặt dịu nhẹ cho mọi loại da", skincare);
+            Category subSerum = ensureCategory(categoryRepo, "DM-SERUM", "Serum & Tinh chất phục hồi",
+                    "Serum B5, Hyaluronic Acid, Niacinamide, Vitamin C, Retinol", skincare);
+            Category subSun = ensureCategory(categoryRepo, "DM-SUN", "Kem & Sữa chống nắng",
+                    "Kem chống nắng vật lý, hóa học, sữa chống nắng kiềm dầu SPF50+", skincare);
+            Category subCleanser = ensureCategory(categoryRepo, "DM-CLEANSER", "Nước tẩy trang & Làm sạch",
+                    "Nước tẩy trang Micellar, dầu tẩy trang, sáp tẩy trang", skincare);
+            Category subCream = ensureCategory(categoryRepo, "DM-CREAM", "Kem dưỡng ẩm & Xịt khoáng",
+                    "Kem dưỡng ẩm phục hồi, toner, lotion, xịt khoáng làm dịu da", skincare);
+
+            Category subSon = ensureCategory(categoryRepo, "DM-SON", "Son môi cao cấp",
+                    "Son thỏi lì, son kem, son dưỡng có màu", makeup);
+            Category subPowder = ensureCategory(categoryRepo, "DM-POWDER", "Phấn phủ & Kem nền",
+                    "Phấn phủ kiềm dầu, cushion, kem nền che khuyết điểm", makeup);
+
+            Category subShampoo = ensureCategory(categoryRepo, "DM-SHAMPOO", "Dầu gội & Tinh chất dưỡng tóc",
+                    "Dầu gội thảo dược, dầu xả, xịt dưỡng mọc tóc", haircare);
+            Category subEdp = ensureCategory(categoryRepo, "DM-EDP", "Nước hoa EDP & EDT",
+                    "Nước hoa nữ, nước hoa nam, tinh dầu nước hoa Pháp", perfume);
+            Category subBodywash = ensureCategory(categoryRepo, "DM-BODYWASH", "Sữa tắm & Dưỡng thể",
+                    "Sữa tắm hương nước hoa, lotion dưỡng trắng body", bodycare);
 
             // 4. Nhà cung cấp mỹ phẩm
             if (supplierRepo.count() == 0) {
                 supplierRepo.save(Supplier.builder()
-                        .supplierCode("NCC-LOREAL")
                         .name("L'Oréal Việt Nam - Phân phối chính hãng")
                         .phone("02839111888")
                         .email("contact@loreal.vn")
                         .address("Tòa nhà Vincom Center, Quận 1, TP.HCM")
                         .build());
                 supplierRepo.save(Supplier.builder()
-                        .supplierCode("NCC-SHISEIDO")
                         .name("Tập đoàn Mỹ phẩm Shiseido Việt Nam")
                         .phone("02838299888")
                         .email("supply@shiseido.com.vn")
                         .address("Tầng 27, Bitexco Financial Tower, TP.HCM")
                         .build());
                 supplierRepo.save(Supplier.builder()
-                        .supplierCode("NCC-AMORE")
                         .name("AmorePacific Vietnam (Innisfree, Sulwhasoo, Laneige)")
                         .phone("02838247777")
                         .email("orders@amorepacific.vn")
                         .address("Tòa nhà Mplaza Saigon, Quận 1, TP.HCM")
                         .build());
                 supplierRepo.save(Supplier.builder()
-                        .supplierCode("NCC-COCOON")
                         .name("Công ty Cổ phần Mỹ phẩm Thuần chay Cocoon Việt Nam")
                         .phone("02838383838")
                         .email("info@cocoonvietnam.com")
@@ -278,7 +269,95 @@ public class DataInitializer {
 
                 System.out.println(">>> Đã khởi tạo dữ liệu mẫu kho mỹ phẩm phong phú thành công!");
             }
+
+            // Tự động phân loại và cập nhật các sản phẩm cũ trong DB chưa được gán vào danh mục con hoặc thiếu brand
+            for (Product p : productRepo.findAll()) {
+                boolean changed = false;
+                String text = ((p.getProductName() != null ? p.getProductName() : "") + " " + (p.getSku() != null ? p.getSku() : "")).toLowerCase();
+
+                if (p.getBrand() == null || p.getBrand().isBlank() || "Khác".equalsIgnoreCase(p.getBrand())) {
+                    if (text.contains("la roche")) { p.setBrand("La Roche-Posay"); changed = true; }
+                    else if (text.contains("cerave")) { p.setBrand("CeraVe"); changed = true; }
+                    else if (text.contains("anessa")) { p.setBrand("Anessa"); changed = true; }
+                    else if (text.contains("bioderma")) { p.setBrand("Bioderma"); changed = true; }
+                    else if (text.contains("estee") || text.contains("estée")) { p.setBrand("Estée Lauder"); changed = true; }
+                    else if (text.contains("simple")) { p.setBrand("Simple"); changed = true; }
+                    else if (text.contains("avene")) { p.setBrand("Avene"); changed = true; }
+                    else if (text.contains("mac")) { p.setBrand("M.A.C"); changed = true; }
+                    else if (text.contains("innisfree") || text.contains("inni")) { p.setBrand("Innisfree"); changed = true; }
+                    else if (text.contains("cocoon")) { p.setBrand("Cocoon"); changed = true; }
+                    else if (text.contains("chanel")) { p.setBrand("Chanel"); changed = true; }
+                }
+
+                Category cat = p.getCategory();
+                if (cat == null || cat.getParent() == null) {
+                    Category targetSub = null;
+                    if (text.contains("srm") || text.contains("sữa rửa mặt") || text.contains("sua rua mat") || text.contains("foaming")) {
+                        targetSub = subFoam;
+                    } else if (text.contains("serum") || text.contains("tinh chất") || text.contains("tinh chat") || text.contains("hyalu b5") || text.contains("repair")) {
+                        targetSub = subSerum;
+                    } else if (text.contains("chống nắng") || text.contains("chong nang") || text.contains("anessa") || text.contains("spf")) {
+                        targetSub = subSun;
+                    } else if (text.contains("tẩy trang") || text.contains("tay trang") || text.contains("sensibio") || text.contains("bioderma")) {
+                        targetSub = subCleanser;
+                    } else if (text.contains("kem dưỡng") || text.contains("dưỡng ẩm") || text.contains("xịt khoáng") || text.contains("simple") || text.contains("avene")) {
+                        targetSub = subCream;
+                    } else if (text.contains("son") || text.contains("lipstick") || text.contains("ruby woo")) {
+                        targetSub = subSon;
+                    } else if (text.contains("phấn") || text.contains("kem nền") || text.contains("powder") || text.contains("cushion")) {
+                        targetSub = subPowder;
+                    } else if (text.contains("dầu gội") || text.contains("tóc") || text.contains("pomelo") || text.contains("bưởi")) {
+                        targetSub = subShampoo;
+                    } else if (text.contains("nước hoa") || text.contains("parfum") || text.contains("coco")) {
+                        targetSub = subEdp;
+                    } else if (text.contains("sữa tắm") || text.contains("dưỡng thể") || text.contains("body")) {
+                        targetSub = subBodywash;
+                    } else if (cat != null) {
+                        if (cat.getCategoryId().equals(makeup.getCategoryId())) targetSub = subSon;
+                        else if (cat.getCategoryId().equals(haircare.getCategoryId())) targetSub = subShampoo;
+                        else if (cat.getCategoryId().equals(perfume.getCategoryId())) targetSub = subEdp;
+                        else if (cat.getCategoryId().equals(bodycare.getCategoryId())) targetSub = subBodywash;
+                        else targetSub = subCream;
+                    } else {
+                        targetSub = subCream;
+                    }
+
+                    if (targetSub != null) {
+                        p.setCategory(targetSub);
+                        changed = true;
+                    }
+                }
+
+                if (changed) {
+                    productRepo.save(p);
+                }
+            }
         };
+    }
+
+    private Category ensureCategory(CategoryRepository categoryRepo, String code, String name, String desc, Category parent) {
+        return categoryRepo.findAll().stream()
+                .filter(c -> (code != null && code.equalsIgnoreCase(c.getCategoryCode()))
+                        || name.equalsIgnoreCase(c.getCategoryName()))
+                .findFirst()
+                .map(existing -> {
+                    boolean updated = false;
+                    if (existing.getCategoryCode() == null || existing.getCategoryCode().isBlank()) {
+                        existing.setCategoryCode(code);
+                        updated = true;
+                    }
+                    if (parent != null && existing.getParent() == null) {
+                        existing.setParent(parent);
+                        updated = true;
+                    }
+                    return updated ? categoryRepo.save(existing) : existing;
+                })
+                .orElseGet(() -> categoryRepo.save(Category.builder()
+                        .categoryCode(code)
+                        .categoryName(name)
+                        .description(desc)
+                        .parent(parent)
+                        .build()));
     }
 
     private void initOrUpdateUser(UserRepository userRepo, PasswordEncoder encoder,

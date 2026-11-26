@@ -94,9 +94,15 @@ export default function CustomSelect({
     const spaceBelow = viewportHeight - rect.bottom;
     const spaceAbove = rect.top;
 
+    // Ước lượng chiều cao thực tế của danh sách tùy chọn
+    const estimatedHeight = Math.min(
+      260,
+      (isSearchEnabled ? 52 : 0) + Math.max(1, filteredOptions.length) * 42 + 16
+    );
+
     // MẶC ĐỊNH MỞ XUỐNG DƯỚI (downward).
-    // Chỉ lật lên trên nếu khoảng trống phía dưới chật hẹp (< 220px) VÀ phía trên rộng hơn phía dưới
-    const openUpward = spaceBelow < 220 && spaceAbove > spaceBelow;
+    // Chỉ lật lên trên nếu khoảng trống phía dưới không đủ cho danh sách (< min(estimatedHeight, 120)) VÀ phía trên rộng hơn
+    const openUpward = spaceBelow < Math.min(estimatedHeight, 120) && spaceAbove > spaceBelow;
 
     // Chiều rộng dropdown tối thiểu bằng nút bấm và tối thiểu 280px để hiển thị rõ tên mỹ phẩm + SKU
     const targetWidth = Math.min(Math.max(rect.width, 280), viewportWidth - 24);
@@ -108,32 +114,27 @@ export default function CustomSelect({
     }
     if (left < 12) left = 12;
 
-    let top = 0;
-    let maxHeight = 280;
-
     if (openUpward) {
-      maxHeight = Math.min(280, Math.max(140, spaceAbove - 20));
-      top = rect.top - maxHeight - 6;
-      if (top < 12) {
-        top = 12;
-        maxHeight = Math.max(120, rect.top - 18);
-      }
+      const maxHeight = Math.min(260, Math.max(110, spaceAbove - 16));
+      setDropdownStyle({
+        top: 'auto',
+        bottom: `${Math.max(8, viewportHeight - rect.top + 6)}px`,
+        left: `${left}px`,
+        width: targetWidth,
+        maxHeight,
+        placement: 'top',
+      });
     } else {
-      maxHeight = Math.min(280, Math.max(140, spaceBelow - 20));
-      top = rect.bottom + 6;
-      if (top + maxHeight > viewportHeight - 12) {
-        maxHeight = Math.max(120, viewportHeight - top - 12);
-      }
+      const maxHeight = Math.min(260, Math.max(110, spaceBelow - 16));
+      setDropdownStyle({
+        top: `${rect.bottom + 6}px`,
+        bottom: 'auto',
+        left: `${left}px`,
+        width: targetWidth,
+        maxHeight,
+        placement: 'bottom',
+      });
     }
-
-    setDropdownStyle({
-      top: `${top}px`,
-      bottom: 'auto',
-      left: `${left}px`,
-      width: targetWidth,
-      maxHeight,
-      placement: openUpward ? 'top' : 'bottom',
-    });
   };
 
   useLayoutEffect(() => {
@@ -368,7 +369,7 @@ export default function CustomSelect({
           value={value !== undefined && value !== null ? value : ''}
           onChange={() => {}}
           required={required}
-          className="sr-only"
+          className="sr-only top-0 left-0"
           tabIndex={-1}
         />
       )}

@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class IBatchService implements BatchService {
+
     private final BatchRepository batchRepository;
     private final ProductRepository productRepository;
     private final BatchCodeGenerator batchCodeGenerator;
@@ -73,7 +74,6 @@ public class IBatchService implements BatchService {
             throw new BadRequestException("Hạn dùng phải sau ngày sản xuất");
         }
 
-        // Mã lô tự sinh từ SKU + NSX + HSD; cùng sản phẩm, cùng NSX, cùng HSD thì là cùng một lô
         String code = batchCodeGenerator.generate(product, manufacture, expiry);
         if (batchRepository.existsByProductAndBatchCode(product, code)) {
             throw new DuplicateResourceException(

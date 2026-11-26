@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import Group5.WarehouseManagement.DTO.Request.CategoryRequest;
 import Group5.WarehouseManagement.DTO.Response.CategoryResponse;
-import Group5.WarehouseManagement.Service.Implement.ICategoryService;
+import Group5.WarehouseManagement.Service.CategoryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -26,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class CategoryController {
 
-    private final ICategoryService categoryService;
+    private final CategoryService categoryService;
 
     @GetMapping
     public ResponseEntity<List<CategoryResponse>> getAll() {

@@ -25,7 +25,7 @@ public class ExportTicketRequest {
     private Long targetBranchId; // Chi nhánh đích nhận hàng (khi xuất luân chuyển TRANSFER)
 
     @Builder.Default
-    private String exportType = "SALE"; // SALE, TRANSFER, DISPOSAL, RETURN_SUPPLIER
+    private String exportType = "TRANSFER"; // TRANSFER, DISPOSAL, RETURN_SUPPLIER
 
     private String notes;
 

@@ -26,7 +26,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ISupplierService implements SupplierService {
 
-    // Chỉ cho phép sắp xếp theo các field này, tránh client truyền field lạ gây lỗi 500
     private static final Set<String> SORTABLE_FIELDS = Set.of("id", "name", "phone", "email", "address");
     private static final int MAX_PAGE_SIZE = 100;
 

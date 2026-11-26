@@ -26,12 +26,13 @@ export default function CategoriesView({ onNavigateToProducts }) {
 
   // Selected category to drill down and show its products
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selectedSubCategoryId, setSelectedSubCategoryId] = useState('ALL');
   const [productSearch, setProductSearch] = useState('');
 
   // Modal State (Create & Edit Category)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
-  const [formData, setFormData] = useState({ categoryCode: '', categoryName: '', description: '' });
+  const [formData, setFormData] = useState({ categoryCode: '', categoryName: '', description: '', parentId: '' });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -55,9 +56,15 @@ export default function CategoriesView({ onNavigateToProducts }) {
     }
   };
 
-  const openCreateModal = () => {
+  const openCreateModal = (presetParentId = '') => {
     setEditingCategory(null);
-    setFormData({ categoryCode: '', categoryName: '', description: '' });
+    const nextCode = `DM-0${categories.length + 1}`;
+    setFormData({
+      categoryCode: nextCode,
+      categoryName: '',
+      description: '',
+      parentId: presetParentId ? String(presetParentId) : ''
+    });
     setErrorMsg('');
     setIsModalOpen(true);
   };
@@ -68,7 +75,8 @@ export default function CategoriesView({ onNavigateToProducts }) {
     setFormData({
       categoryCode: c.categoryCode || '',
       categoryName: c.categoryName,
-      description: c.description || ''
+      description: c.description || '',
+      parentId: c.parentId ? String(c.parentId) : ''
     });
     setErrorMsg('');
     setIsModalOpen(true);
@@ -79,12 +87,23 @@ export default function CategoriesView({ onNavigateToProducts }) {
     setSaving(true);
     setErrorMsg('');
     try {
+      let code = formData.categoryCode ? formData.categoryCode.trim().toUpperCase() : '';
+      if (code) {
+        if (!code.startsWith('DM-')) {
+          code = 'DM-' + code;
+        }
+      } else {
+        const clean = formData.categoryName.trim().toUpperCase().replace(/[^A-Za-z0-9]/g, '').slice(0, 6);
+        code = 'DM-' + (clean || 'CAT');
+      }
+
       const payload = {
-        ...formData,
-        categoryCode: formData.categoryCode ? formData.categoryCode.trim().toUpperCase() : null,
+        categoryCode: code,
         categoryName: formData.categoryName.trim(),
-        description: formData.description.trim()
+        description: formData.description ? formData.description.trim() : '',
+        parentId: formData.parentId ? Number(formData.parentId) : null
       };
+
       if (editingCategory) {
         await warehouseService.updateCategory(editingCategory.categoryId, payload);
         if (selectedCategory?.categoryId === editingCategory.categoryId) {
@@ -121,14 +140,28 @@ export default function CategoriesView({ onNavigateToProducts }) {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
   };
 
-  // Helper count products in each category
+  // Subcategories của ngành hàng đang chọn
+  const activeSubCategories = selectedCategory
+    ? categories.filter(c => Number(c.parentId) === Number(selectedCategory.categoryId))
+    : [];
+
+  // Helper count products in each category (bao gồm cả các danh mục con nếu là ngành hàng cha)
   const getProductCount = (catId) => {
-    return products.filter((p) => Number(p.categoryId) === Number(catId)).length;
+    const subIds = categories.filter(c => Number(c.parentId) === Number(catId)).map(c => Number(c.categoryId));
+    return products.filter((p) => Number(p.categoryId) === Number(catId) || Number(p.parentCategoryId) === Number(catId) || subIds.includes(Number(p.categoryId))).length;
   };
 
-  // Products belonging to the selected category
+  // Products belonging to the selected category (hỗ trợ lọc theo danh mục con trung gian)
   const categoryProducts = selectedCategory
-    ? products.filter((p) => Number(p.categoryId) === Number(selectedCategory.categoryId))
+    ? products.filter((p) => {
+        const matchesParent =
+          Number(p.categoryId) === Number(selectedCategory.categoryId) ||
+          Number(p.parentCategoryId) === Number(selectedCategory.categoryId) ||
+          activeSubCategories.some(sc => Number(sc.categoryId) === Number(p.categoryId));
+        if (!matchesParent) return false;
+        if (selectedSubCategoryId === 'ALL') return true;
+        return Number(p.categoryId) === Number(selectedSubCategoryId);
+      })
     : [];
 
   const filteredCategoryProducts = categoryProducts.filter((p) => {
@@ -136,7 +169,8 @@ export default function CategoriesView({ onNavigateToProducts }) {
     const kw = productSearch.toLowerCase();
     return (
       (p.productName && p.productName.toLowerCase().includes(kw)) ||
-      (p.sku && p.sku.toLowerCase().includes(kw))
+      (p.sku && p.sku.toLowerCase().includes(kw)) ||
+      (p.brand && p.brand.toLowerCase().includes(kw))
     );
   });
 
@@ -185,11 +219,6 @@ export default function CategoriesView({ onNavigateToProducts }) {
               <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/90 border border-[#78C6A3]/60 rounded-full text-[11px] font-bold text-[#036666] shadow-xs">
                 <Folder className="w-3.5 h-3.5 text-[#248277]" />
                 <span>PHÂN LOẠI NGÀNH HÀNG #{selectedCategory.categoryId}</span>
-                {selectedCategory.categoryCode && (
-                  <span className="font-mono text-[#036666] bg-[#E8F8F0] px-1.5 py-0.2 rounded border border-[#BDEFD4]">
-                    MÃ: {selectedCategory.categoryCode}
-                  </span>
-                )}
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-[#036666] tracking-tight flex items-center gap-3">
                 <span>{selectedCategory.categoryName}</span>
@@ -270,6 +299,133 @@ export default function CategoriesView({ onNavigateToProducts }) {
             </div>
           </div>
 
+          {/* BẬC 2: DANH SÁCH CÁC THẺ DANH MỤC SẢN PHẨM CON THUỘC NGÀNH HÀNG ĐANG CHỌN */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-black text-[#036666]">
+                  <Tag className="w-4 h-4 text-[#248277]" />
+                  <span>Các danh mục sản phẩm thuộc "{selectedCategory.categoryName}" ({activeSubCategories.length} danh mục)</span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Chọn một danh mục con bên dưới để lọc danh sách sản phẩm tương ứng
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openCreateModal(selectedCategory.categoryId)}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold transition-all shadow-sm w-fit cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Thêm danh mục sản phẩm</span>
+              </button>
+            </div>
+
+            {activeSubCategories.length === 0 ? (
+              <div className="p-6 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
+                Ngành hàng này chưa có danh mục sản phẩm con nào. Hãy bấm <strong>"Thêm danh mục sản phẩm"</strong> để tạo phân nhóm.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {/* Thẻ xem Tất cả sản phẩm trong ngành hàng */}
+                <div
+                  onClick={() => setSelectedSubCategoryId('ALL')}
+                  className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
+                    selectedSubCategoryId === 'ALL'
+                      ? 'bg-gradient-to-br from-[#EBF9F1] to-[#DCF5E8] border-[#248277] ring-2 ring-[#248277]/20 shadow-sm'
+                      : 'bg-slate-50/70 hover:bg-[#F0FAF5] border-slate-200/80 hover:border-[#78C6A3]'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#036666] bg-white px-2.5 py-0.5 rounded-full border border-[#BDEFD4]">
+                        <Layers className="w-3.5 h-3.5 text-[#248277]" />
+                        <span>Tất cả danh mục con</span>
+                      </span>
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#248277] text-white">
+                        {getProductCount(selectedCategory.categoryId)} sản phẩm
+                      </span>
+                    </div>
+                    <h4 className="font-bold text-slate-900 text-sm">
+                      Toàn bộ {selectedCategory.categoryName}
+                    </h4>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Hiển thị tất cả sản phẩm thuộc {activeSubCategories.length} danh mục con trong ngành hàng này.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Các thẻ danh mục sản phẩm con (Cấp 2) */}
+                {activeSubCategories.map((sc) => {
+                  const count = products.filter(p => Number(p.categoryId) === Number(sc.categoryId)).length;
+                  const isSelected = String(selectedSubCategoryId) === String(sc.categoryId);
+                  return (
+                    <div
+                      key={sc.categoryId}
+                      onClick={() => setSelectedSubCategoryId(isSelected ? 'ALL' : String(sc.categoryId))}
+                      className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between group ${
+                        isSelected
+                          ? 'bg-gradient-to-br from-[#EBF9F1] to-[#DCF5E8] border-[#248277] ring-2 ring-[#248277]/20 shadow-sm'
+                          : 'bg-white hover:bg-[#F0FAF5]/60 border-slate-200/90 hover:border-[#78C6A3] shadow-2xs'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center gap-1.5">
+                            <div className="w-7 h-7 rounded-lg bg-[#E8F8F0] text-[#036666] flex items-center justify-center">
+                              <Folder className="w-4 h-4 text-[#248277]" />
+                            </div>
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              ID: #{sc.categoryId}
+                            </span>
+                          </div>
+                          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                            isSelected
+                              ? 'bg-[#248277] text-white border-[#248277]'
+                              : 'bg-forest-50 text-forest-900 border-forest-200'
+                          }`}>
+                            {count} sản phẩm
+                          </span>
+                        </div>
+
+                        <h4 className="font-bold text-slate-900 text-sm group-hover:text-[#036666] transition-colors">
+                          {sc.categoryName}
+                        </h4>
+                        <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">
+                          {sc.description || `Danh mục thuộc ${selectedCategory.categoryName}`}
+                        </p>
+                      </div>
+
+                      <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-[#248277]">
+                          {isSelected ? '✓ Đang lọc danh mục này' : 'Bấm để lọc sản phẩm →'}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => openEditModal(sc, e)}
+                            className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                            title="Sửa danh mục con"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDelete(sc.categoryId, sc.categoryName, e)}
+                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                            title="Xóa danh mục con"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Search Box inside Category */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="relative flex-1 w-full">
@@ -295,9 +451,10 @@ export default function CategoriesView({ onNavigateToProducts }) {
                   <tr>
                     <th className="py-3.5 px-4">Mã SKU</th>
                     <th className="py-3.5 px-3">Tên Mỹ Phẩm</th>
+                    <th className="py-3.5 px-3">Danh Mục Nhỏ</th>
+                    <th className="py-3.5 px-3">Thương Hiệu</th>
                     <th className="py-3.5 px-3">Đơn Vị</th>
-                    <th className="py-3.5 px-3 text-right">Giá Nhập</th>
-                    <th className="py-3.5 px-3 text-right">Giá Niêm Yết</th>
+                    <th className="py-3.5 px-3 text-right">Giá Vốn Nhập</th>
                     <th className="py-3.5 px-3 text-center">Tồn Kho</th>
                     <th className="py-3.5 px-3 text-center">Trạng Thái</th>
                     <th className="py-3.5 px-4 text-center">Thao Tác</th>
@@ -306,7 +463,7 @@ export default function CategoriesView({ onNavigateToProducts }) {
                 <tbody className="divide-y divide-slate-100">
                   {filteredCategoryProducts.length === 0 ? (
                     <tr>
-                      <td colSpan="8" className="py-12 text-center text-slate-400">
+                      <td colSpan="9" className="py-12 text-center text-slate-400">
                         <Package className="w-10 h-10 text-slate-300 mx-auto mb-2 opacity-50" />
                         <p className="font-semibold text-slate-600">
                           {productSearch
@@ -319,6 +476,8 @@ export default function CategoriesView({ onNavigateToProducts }) {
                     filteredCategoryProducts.map((p) => {
                       const isInactive = p.status === 'INACTIVE' || p.status === 'DISCONTINUED';
                       const isLowStock = !isInactive && p.stockQuantity <= (p.minStock || 10);
+                      const subCatObj = categories.find(sc => Number(sc.categoryId) === Number(p.categoryId));
+                      const subCatLabel = subCatObj ? subCatObj.categoryName : (p.categoryName || 'Chưa phân nhóm');
                       return (
                         <tr key={p.productId} className="hover:bg-slate-50/70 transition-colors">
                           <td className="py-3.5 px-4 font-mono font-bold text-slate-700">
@@ -327,14 +486,19 @@ export default function CategoriesView({ onNavigateToProducts }) {
                           <td className="py-3.5 px-3 font-bold text-slate-900">
                             {p.productName}
                           </td>
+                          <td className="py-3.5 px-3">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#E8F8F0] text-[#036666] border border-[#BDEFD4]">
+                              {subCatLabel}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-3 font-semibold text-[#036666]">
+                            {p.brand || 'Khác'}
+                          </td>
                           <td className="py-3.5 px-3 text-slate-600">
                             {p.unit || 'Chai'}
                           </td>
-                          <td className="py-3.5 px-3 text-right font-mono text-slate-600">
+                          <td className="py-3.5 px-3 text-right font-mono font-bold text-[#036666]">
                             {formatVND(p.importPrice)}
-                          </td>
-                          <td className="py-3.5 px-3 text-right font-mono font-bold text-rose-600">
-                            {formatVND(p.sellingPrice)}
                           </td>
                           <td className="py-3.5 px-3 text-center">
                             <span
@@ -390,13 +554,24 @@ export default function CategoriesView({ onNavigateToProducts }) {
               </p>
             </div>
 
-            <button
-              onClick={openCreateModal}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold shadow-md shadow-[#248277]/20 transition-all shrink-0 active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Thêm Phân Loại Mới</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openCreateModal('')}
+                className="flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-[#036666] border border-[#BDEFD4] rounded-xl text-xs font-bold shadow-xs transition-all shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-[#248277]" />
+                <span>Thêm Ngành Hàng Chính</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openCreateModal(categories.find(c => !c.parentId)?.categoryId || '')}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold shadow-md shadow-[#248277]/20 transition-all shrink-0 active:scale-95 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Thêm Danh Mục Sản Phẩm</span>
+              </button>
+            </div>
           </div>
 
           {/* Quick Stats Top */}
@@ -407,9 +582,14 @@ export default function CategoriesView({ onNavigateToProducts }) {
               </div>
               <div>
                 <div className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
-                  Tổng ngành hàng
+                  Ngành hàng chính (Cấp 1)
                 </div>
-                <div className="text-lg font-black text-slate-800">{categories.length} phân loại</div>
+                <div className="text-lg font-black text-slate-800">
+                  {categories.filter(c => !c.parentId).length} ngành hàng{' '}
+                  <span className="text-xs font-semibold text-[#248277]">
+                    ({categories.filter(c => c.parentId != null).length} danh mục con)
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -443,19 +623,23 @@ export default function CategoriesView({ onNavigateToProducts }) {
             </div>
           </div>
 
-          {/* Categories Grid (Mỗi thẻ có thể click để xem sản phẩm riêng) */}
+          {/* BẬC 1: CHỈ HIỂN THỊ CÁC NGÀNH HÀNG CHÍNH (CẤP 1) - BẤM VÀO MỚI HIỆN CÁC DANH MỤC CON BÊN TRONG */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {loading ? (
               <div className="col-span-full py-12 text-center text-slate-400">
                 Đang tải danh mục mỹ phẩm...
               </div>
             ) : (
-              categories.map((c) => {
+              categories.filter(c => !c.parentId).map((c) => {
                 const count = getProductCount(c.categoryId);
+                const subCats = categories.filter(sc => Number(sc.parentId) === Number(c.categoryId));
                 return (
                   <div
                     key={c.categoryId}
-                    onClick={() => setSelectedCategory(c)}
+                    onClick={() => {
+                      setSelectedCategory(c);
+                      setSelectedSubCategoryId('ALL');
+                    }}
                     className="bg-white rounded-2xl border border-forest-100/80 p-5 shadow-sm hover:shadow-xl hover:border-forest-400 hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between group cursor-pointer relative"
                   >
                     <div>
@@ -464,11 +648,9 @@ export default function CategoriesView({ onNavigateToProducts }) {
                           <Folder className="w-5 h-5 text-forest-700" />
                         </div>
                         <div className="flex items-center gap-1.5">
-                          {c.categoryCode && (
-                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              {c.categoryCode}
-                            </span>
-                          )}
+                          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            {subCats.length} danh mục con
+                          </span>
                           <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-forest-50 text-forest-900 border border-forest-200">
                             {count} sản phẩm
                           </span>
@@ -480,14 +662,33 @@ export default function CategoriesView({ onNavigateToProducts }) {
                         <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-forest-600 group-hover:translate-x-1 transition-all" />
                       </h3>
 
+                      <div className="mt-1.5 mb-1.5">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                          Ngành hàng chính (Cấp 1)
+                        </span>
+                      </div>
+
                       <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                        {c.description || 'Chưa có mô tả chi tiết cho danh mục này.'}
+                        {c.description || 'Chưa có mô tả chi tiết cho ngành hàng này.'}
                       </p>
+
+                      {subCats.length > 0 && (
+                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5">
+                          {subCats.map((sc) => (
+                            <span
+                              key={sc.categoryId}
+                              className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-[#F0FAF5] text-[#036666] border border-[#BDEFD4]"
+                            >
+                              {sc.categoryName}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="pt-4 mt-4 border-t border-forest-100/60 flex items-center justify-between">
                       <span className="text-[11px] font-bold text-forest-700 group-hover:underline flex items-center gap-1">
-                        <span>Bấm để xem sản phẩm</span>
+                        <span>Bấm để mở {subCats.length} danh mục con</span>
                         <ArrowRight className="w-3 h-3" />
                       </span>
 
@@ -495,14 +696,14 @@ export default function CategoriesView({ onNavigateToProducts }) {
                         <button
                           onClick={(e) => openEditModal(c, e)}
                           className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Chỉnh sửa danh mục"
+                          title="Chỉnh sửa ngành hàng"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={(e) => handleDelete(c.categoryId, c.categoryName, e)}
                           className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                          title="Xóa danh mục"
+                          title="Xóa ngành hàng"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -530,33 +731,39 @@ export default function CategoriesView({ onNavigateToProducts }) {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Mã Danh Mục
-              </label>
-              <input
-                type="text"
-                value={formData.categoryCode}
-                onChange={(e) => setFormData({ ...formData, categoryCode: e.target.value.toUpperCase() })}
-                placeholder="VD: DM-SKIN"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold uppercase focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Tên danh mục phân loại <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={formData.categoryName}
+              onChange={(e) => setFormData({ ...formData, categoryName: e.target.value })}
+              placeholder="Nhập tên danh mục phân loại"
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-medium"
+            />
+          </div>
 
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Tên danh mục phân loại <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.categoryName}
-                onChange={(e) => setFormData({ ...formData, categoryName: e.target.value })}
-                placeholder="VD: Chăm sóc da mặt (Skincare), Trang điểm môi..."
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
-              />
-            </div>
+          {/* Ngành hàng cha (Parent Category) cho danh mục trung gian (Requirement 12) */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Thuộc Ngành Hàng Cha (Cấp trên)
+            </label>
+            <select
+              value={formData.parentId}
+              onChange={(e) => setFormData({ ...formData, parentId: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+            >
+              <option value="">-- Là ngành hàng chính (Cấp 1 - Cấp cao nhất) --</option>
+              {categories
+                .filter((cat) => !cat.parentId && cat.categoryId !== editingCategory?.categoryId)
+                .map((cat) => (
+                  <option key={cat.categoryId} value={cat.categoryId}>
+                    {cat.categoryName}
+                  </option>
+                ))}
+            </select>
           </div>
 
           <div>
@@ -568,7 +775,7 @@ export default function CategoriesView({ onNavigateToProducts }) {
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               placeholder="Ghi chú về các dòng mỹ phẩm thuộc nhóm này..."
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-medium"
             />
           </div>
 

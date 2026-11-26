@@ -22,6 +22,12 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
   const [statusFilter, setStatusFilter] = useState(initialStatusFilter || 'ALL'); // ALL, EXPIRING_SOON, EXPIRED, VALID
   const [keyword, setKeyword] = useState('');
 
+  // Lọc theo thời gian & Sắp xếp thứ tự (Tiêu chí 8)
+  const [timeFilter, setTimeFilter] = useState('ALL'); // ALL, EXPIRED, WITHIN_30, WITHIN_90, VALID_LONG
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [sortOrder, setSortOrder] = useState('FEFO'); // FEFO, EXPIRY_DESC, MFG_DESC, QTY_DESC, QTY_ASC
+
   useEffect(() => {
     if (initialStatusFilter) {
       setStatusFilter(initialStatusFilter);
@@ -48,30 +54,90 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
     }
   };
 
-  const filteredBatches = batches.filter((b) => {
+  // Cập nhật lại thời gian ở kiểm soát lô để trạng thái luôn chuẩn xác thời gian thực (Tiêu chí 5)
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const enrichedBatches = batches.map(b => {
+    if (!b.expiryDate) {
+      return { ...b, daysUntilExpiry: 9999, expiryStatus: 'VALID' };
+    }
+    const exp = new Date(b.expiryDate);
+    exp.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+    let status = 'VALID';
+    if (diffDays < 0) status = 'EXPIRED';
+    else if (diffDays <= 90) status = 'EXPIRING_SOON';
+    return {
+      ...b,
+      daysUntilExpiry: diffDays,
+      expiryStatus: status
+    };
+  });
+
+  const filteredBatches = enrichedBatches.filter((b) => {
     const matchStatus =
       statusFilter === 'ALL' ||
       b.expiryStatus === statusFilter ||
       (statusFilter === 'EXPIRING_SOON' && (b.expiryStatus === 'EXPIRING_SOON' || b.expiryStatus === 'EXPIRED'));
+
     const matchKeyword =
       !keyword ||
       (b.productName && b.productName.toLowerCase().includes(keyword.toLowerCase())) ||
       (b.batchCode && b.batchCode.toLowerCase().includes(keyword.toLowerCase())) ||
       (b.sku && b.sku.toLowerCase().includes(keyword.toLowerCase()));
-    return matchStatus && matchKeyword;
+
+    // Lọc theo khoảng ngày từ... đến...
+    let matchDateRange = true;
+    if (startDate && b.expiryDate) {
+      matchDateRange = matchDateRange && (b.expiryDate >= startDate);
+    }
+    if (endDate && b.expiryDate) {
+      matchDateRange = matchDateRange && (b.expiryDate <= endDate);
+    }
+
+    // Lọc nhanh theo mốc thời gian
+    let matchTime = true;
+    if (timeFilter === 'EXPIRED') matchTime = b.daysUntilExpiry < 0;
+    else if (timeFilter === 'WITHIN_30') matchTime = b.daysUntilExpiry >= 0 && b.daysUntilExpiry <= 30;
+    else if (timeFilter === 'WITHIN_90') matchTime = b.daysUntilExpiry >= 0 && b.daysUntilExpiry <= 90;
+    else if (timeFilter === 'VALID_LONG') matchTime = b.daysUntilExpiry > 90;
+
+    return matchStatus && matchKeyword && matchDateRange && matchTime;
+  });
+
+  // Sắp xếp danh sách lô hàng theo thứ tự (Tiêu chí 8)
+  const sortedBatches = [...filteredBatches].sort((a, b) => {
+    if (sortOrder === 'FEFO') {
+      // HSD tăng dần (Hạn gần nhất lên đầu để ưu tiên xuất)
+      return new Date(a.expiryDate || '2099-12-31') - new Date(b.expiryDate || '2099-12-31');
+    }
+    if (sortOrder === 'EXPIRY_DESC') {
+      return new Date(b.expiryDate || '1970-01-01') - new Date(a.expiryDate || '1970-01-01');
+    }
+    if (sortOrder === 'MFG_DESC') {
+      return new Date(b.manufactureDate || '1970-01-01') - new Date(a.manufactureDate || '1970-01-01');
+    }
+    if (sortOrder === 'QTY_DESC') {
+      return (b.quantity || 0) - (a.quantity || 0);
+    }
+    if (sortOrder === 'QTY_ASC') {
+      return (a.quantity || 0) - (b.quantity || 0);
+    }
+    return 0;
   });
 
   // Thống kê số lượng sản phẩm theo lô & cận date
-  const totalBatchesCount = batches.length;
-  const totalBatchProducts = batches.reduce((sum, b) => sum + (b.quantity || 0), 0);
+  const totalBatchesCount = enrichedBatches.length;
+  const totalBatchProducts = enrichedBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
 
-  const expiringBatches = batches.filter(b => b.expiryStatus === 'EXPIRING_SOON');
+  const expiringBatches = enrichedBatches.filter(b => b.expiryStatus === 'EXPIRING_SOON');
   const expiringProductsCount = expiringBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
 
-  const expiredBatches = batches.filter(b => b.expiryStatus === 'EXPIRED');
+  const expiredBatches = enrichedBatches.filter(b => b.expiryStatus === 'EXPIRED');
   const expiredProductsCount = expiredBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
 
-  const validBatches = batches.filter(b => b.expiryStatus === 'VALID');
+  const validBatches = enrichedBatches.filter(b => b.expiryStatus === 'VALID');
   const validProductsCount = validBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
 
   return (
@@ -240,6 +306,65 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
         </div>
       </div>
 
+      {/* Bộ lọc theo thời gian & Sắp xếp thứ tự (Yêu cầu 8) */}
+      <div className="bg-[#F0FAF5] p-3.5 rounded-2xl border border-[#BDEFD4] flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-bold text-[#036666] flex items-center gap-1">
+            <CalendarClock className="w-3.5 h-3.5" />
+            Lọc theo HSD:
+          </span>
+          <select
+            value={timeFilter}
+            onChange={(e) => setTimeFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#248277]/20"
+          >
+            <option value="ALL">Tất cả thời gian</option>
+            <option value="EXPIRED">Đã hết hạn (&lt; 0 ngày)</option>
+            <option value="WITHIN_30">Cận hạn trong 30 ngày</option>
+            <option value="WITHIN_90">Cận hạn trong 90 ngày (FEFO)</option>
+            <option value="VALID_LONG">Còn hạn dài (&gt; 90 ngày)</option>
+          </select>
+
+          <span className="text-slate-400 font-medium ml-2">Từ:</span>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-700"
+          />
+          <span className="text-slate-400 font-medium">Đến:</span>
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-700"
+          />
+          {(startDate || endDate || timeFilter !== 'ALL') && (
+            <button
+              onClick={() => { setStartDate(''); setEndDate(''); setTimeFilter('ALL'); }}
+              className="text-xs text-rose-600 font-semibold hover:underline cursor-pointer ml-1"
+            >
+              ✕ Xóa lọc ngày
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="font-bold text-[#036666]">Sắp xếp:</span>
+          <select
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-[#036666] focus:outline-none focus:ring-2 focus:ring-[#248277]/20"
+          >
+            <option value="FEFO">⚡ HSD gần nhất trước (FEFO)</option>
+            <option value="EXPIRY_DESC">⏳ HSD xa nhất trước</option>
+            <option value="MFG_DESC">📅 Ngày SX mới nhất</option>
+            <option value="QTY_DESC">📦 Tồn kho nhiều nhất</option>
+            <option value="QTY_ASC">📦 Tồn kho ít nhất</option>
+          </select>
+        </div>
+      </div>
+
       {/* Batches Table */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -263,16 +388,14 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
                     Đang tải danh sách lô hàng...
                   </td>
                 </tr>
-              ) : filteredBatches.length === 0 ? (
+              ) : sortedBatches.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="py-10 text-center text-slate-400">
                     Không có lô hàng nào phù hợp với điều kiện tìm kiếm.
                   </td>
                 </tr>
               ) : (
-                filteredBatches
-                  .sort((a, b) => new Date(a.expiryDate || '2099-12-31') - new Date(b.expiryDate || '2099-12-31'))
-                  .map((b) => {
+                sortedBatches.map((b) => {
                     const prod = products.find(p => p.productId === b.productId);
                     const unit = prod?.unit || 'Chai';
 

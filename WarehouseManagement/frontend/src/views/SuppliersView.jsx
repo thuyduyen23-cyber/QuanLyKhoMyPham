@@ -29,7 +29,7 @@ export default function SuppliersView() {
   // Modal State (Add & Edit)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
-  const [formData, setFormData] = useState({ supplierCode: '', name: '', phone: '', email: '', address: '' });
+  const [formData, setFormData] = useState({ name: '', phone: '', email: '', address: '' });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -58,7 +58,7 @@ export default function SuppliersView() {
 
   const openCreateModal = () => {
     setEditingSupplier(null);
-    setFormData({ supplierCode: '', name: '', phone: '', email: '', address: '' });
+    setFormData({ name: '', phone: '', email: '', address: '' });
     setErrorMsg('');
     setIsModalOpen(true);
   };
@@ -66,7 +66,6 @@ export default function SuppliersView() {
   const openEditModal = (s) => {
     setEditingSupplier(s);
     setFormData({
-      supplierCode: s.supplierCode || '',
       name: s.name || '',
       phone: s.phone || '',
       email: s.email || '',
@@ -121,7 +120,6 @@ export default function SuppliersView() {
     setErrorMsg('');
     try {
       const cleanPayload = {
-        supplierCode: formData.supplierCode ? formData.supplierCode.trim().toUpperCase() : null,
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         email: formData.email.trim().toLowerCase(),
@@ -262,13 +260,8 @@ export default function SuppliersView() {
                     <div>
                       <h3 className="font-bold text-slate-900 text-sm leading-snug">{s.name}</h3>
                       <div className="flex items-center gap-1.5 mt-1">
-                        {s.supplierCode && (
-                          <span className="text-[10px] text-emerald-800 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                            MNCC: {s.supplierCode}
-                          </span>
-                        )}
-                        <span className="text-[10px] text-slate-400 font-mono bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
-                          ID: #{s.id}
+                        <span className="text-[10px] text-emerald-800 font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                          ID NCC: #{s.id}
                         </span>
                       </div>
                     </div>
@@ -338,33 +331,18 @@ export default function SuppliersView() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Mã NCC (MNCC)
-              </label>
-              <input
-                type="text"
-                value={formData.supplierCode}
-                onChange={(e) => setFormData({ ...formData, supplierCode: e.target.value.toUpperCase() })}
-                placeholder="VD: NCC-LOREAL"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold uppercase focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Tên công ty / Nhà phân phối <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="VD: Tập đoàn Mỹ phẩm Shiseido Việt Nam"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Tên công ty / Nhà phân phối <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              placeholder="Nhập tên công ty hoặc nhà phân phối"
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-medium"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -380,29 +358,15 @@ export default function SuppliersView() {
                   maxLength={11}
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 11) })}
-                  placeholder="02838299888 hoặc 0901234567"
+                  placeholder="Nhập số điện thoại liên hệ"
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277] font-mono font-bold"
                 />
-              </div>
-              <div className="flex items-center justify-between text-[10px] mt-1">
-                {formData.phone && (!formData.phone.startsWith('0') || formData.phone.length < 10) ? (
-                  <span className="text-rose-500 font-semibold">
-                    {!formData.phone.startsWith('0') ? 'Phải bắt đầu bằng số 0' : 'Gồm 10 hoặc 11 chữ số'}
-                  </span>
-                ) : formData.phone ? (
-                  <span className="text-emerald-600 font-medium">✓ Số điện thoại hợp lệ</span>
-                ) : (
-                  <span className="text-slate-400">10-11 số, bắt đầu số 0</span>
-                )}
-                <span className="font-mono text-slate-400">
-                  {formData.phone.length}/10-11
-                </span>
               </div>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Email / Gmail doanh nghiệp <span className="text-rose-500">*</span>
+                Email doanh nghiệp <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
                 <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -411,24 +375,9 @@ export default function SuppliersView() {
                   required
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="supply@shiseido.vn hoặc ncc@gmail.com"
+                  placeholder="Nhập email doanh nghiệp"
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
                 />
-              </div>
-              <div className="text-[10px] mt-1">
-                {formData.email && !formData.email.includes('@') ? (
-                  <span className="text-rose-500 font-semibold block">
-                    ⚠️ Email phải chứa ký tự @ (Ví dụ: ncc@gmail.com)
-                  </span>
-                ) : formData.email && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(formData.email) ? (
-                  <span className="text-rose-500 font-semibold block">
-                    ⚠️ Định dạng email chưa hợp lệ (Ví dụ: contact@ncc.vn)
-                  </span>
-                ) : formData.email ? (
-                  <span className="text-emerald-600 font-medium block">✓ Email hợp lệ</span>
-                ) : (
-                  <span className="text-slate-400 block">Ví dụ: ncc@gmail.com</span>
-                )}
               </div>
             </div>
           </div>
@@ -441,8 +390,8 @@ export default function SuppliersView() {
               type="text"
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              placeholder="Tòa nhà Vincom Center, Quận 1, TP.HCM"
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              placeholder="Nhập địa chỉ văn phòng hoặc kho giao hàng"
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
             />
           </div>
 

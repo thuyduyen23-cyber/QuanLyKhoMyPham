@@ -34,7 +34,6 @@ public class UserCreateRequest {
     @Pattern(regexp = "^[a-zA-ZÀ-ỹ\\s]{3,50}$", message = "Họ và tên chỉ được chứa chữ cái và khoảng trắng")
     private String fullName;
 
-    @NotBlank(message = "Chức vụ không được để trống")
     @Size(max = 100, message = "Chức vụ tối đa 100 ký tự")
     private String position;
 

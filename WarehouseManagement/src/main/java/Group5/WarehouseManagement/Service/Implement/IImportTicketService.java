@@ -9,7 +9,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -53,7 +52,6 @@ public class IImportTicketService implements ImportTicketService {
 
     private static final Set<String> SORTABLE_FIELDS = Set.of("receiptId", "receiptDate", "totalAmount", "status");
     private static final int MAX_PAGE_SIZE = 100;
-    // Mốc mặc định khi không lọc theo ngày (tránh truyền null vào câu truy vấn)
     private static final LocalDate MIN_DATE = LocalDate.of(2000, 1, 1);
     private static final LocalDate MAX_DATE = LocalDate.of(2999, 12, 31);
 
@@ -65,8 +63,6 @@ public class IImportTicketService implements ImportTicketService {
     private final UserRepository userRepository;
     private final ImportTicketMapper importTicketMapper;
     private final BatchCodeGenerator batchCodeGenerator;
-
-    // ======================= LẬP PHIẾU =======================
 
     @Override
     @Transactional
@@ -81,49 +77,45 @@ public class IImportTicketService implements ImportTicketService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy nhà cung cấp với id = " + request.getSupplierId()));
 
-        // Khóa các sản phẩm theo thứ tự id tăng dần (tránh mất dữ liệu khi nhập cùng lúc và tránh deadlock)
         Set<Long> productIds = request.getDetails().stream()
                 .map(ImportTicketDetailRequest::getProductId)
                 .collect(Collectors.toSet());
         Map<Long, Product> products = lockProducts(productIds);
 
-        // Mã lô sinh từ SKU + NSX + HSD nên phải có sản phẩm rồi mới kiểm tra được dòng trùng
         rejectDuplicateLines(request.getDetails(), products);
 
         ImportTicket ticket = importTicketMapper.toEntity(request, supplier, employee, branch);
 
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (ImportTicketDetailRequest line : request.getDetails()) {
-            Product product = products.get(line.getProductId());
-            if (!"ACTIVE".equalsIgnoreCase(product.getStatus())) {
+            Product baseProduct = products.get(line.getProductId());
+            if (!"ACTIVE".equalsIgnoreCase(baseProduct.getStatus())) {
                 throw new BadRequestException(
-                        "Sản phẩm '" + product.getProductName() + "' đã ngừng kinh doanh, không thể nhập kho");
+                        "Sản phẩm '" + baseProduct.getProductName() + "' đã ngừng kinh doanh, không thể nhập kho");
             }
 
-            Batch batch = resolveBatch(product, line);
+            BigDecimal incomingPrice = line.getUnitPrice().setScale(2, RoundingMode.HALF_UP);
+            Product targetProduct = resolveProductByImportPrice(baseProduct, incomingPrice);
+
+            Batch batch = resolveBatch(targetProduct, line);
             batch.setQuantity(safeAdd(batch.getQuantity(), line.getQuantity(),
                     "Lô '" + batch.getBatchCode() + "'"));
 
-            ImportTicketDetail detail = importTicketMapper.toDetailEntity(line, product, batch);
-            detail.setUnitPrice(detail.getUnitPrice().setScale(2, RoundingMode.HALF_UP));
+            ImportTicketDetail detail = importTicketMapper.toDetailEntity(line, targetProduct, batch);
+            detail.setUnitPrice(incomingPrice);
             ticket.addDetail(detail);
             total = total.add(detail.getSubtotal());
 
-            // stockQuantity = stockQuantity + importQuantity
-            product.setStockQuantity(safeAdd(product.getStockQuantity(), line.getQuantity(),
-                    "Tồn kho sản phẩm '" + product.getProductName() + "'"));
-            // Giá nhập gần nhất
-            product.setImportPrice(detail.getUnitPrice());
+            targetProduct.setStockQuantity(safeAdd(targetProduct.getStockQuantity(), line.getQuantity(),
+                    "Tồn kho sản phẩm '" + targetProduct.getProductName() + "'"));
+            targetProduct.setImportPrice(incomingPrice);
+            productRepository.save(targetProduct);
         }
         ticket.setTotalAmount(total);
 
-        // Product và Batch là entity đang được quản lý nên được ghi cùng giao dịch với phiếu.
-        // Có lỗi ở bất kỳ bước nào thì rollback toàn bộ.
         ImportTicket saved = importTicketRepository.save(ticket);
         return importTicketMapper.toResponse(saved);
     }
-
-    // ======================= HỦY PHIẾU =======================
 
     @Override
     @Transactional
@@ -134,7 +126,6 @@ public class IImportTicketService implements ImportTicketService {
             throw new BadRequestException("Chỉ hủy được phiếu đang ở trạng thái COMPLETED");
         }
 
-        // Khóa sản phẩm TRƯỚC khi nạp chi tiết, để đọc được số tồn mới nhất
         lockProducts(importTicketDetailRepository.findProductIdsByTicketId(id));
 
         ImportTicket ticket = importTicketRepository.findWithDetailsByReceiptId(id)
@@ -165,8 +156,6 @@ public class IImportTicketService implements ImportTicketService {
         ticket.setStatus(ImportStatus.CANCELLED);
         return importTicketMapper.toResponse(ticket);
     }
-
-    // ======================= XEM / TÌM KIẾM =======================
 
     @Override
     @Transactional(readOnly = true)
@@ -209,26 +198,22 @@ public class IImportTicketService implements ImportTicketService {
         return PageResponse.from(result.map(importTicketMapper::toSummary));
     }
 
-    // ======================= HÀM PHỤ =======================
-
-    /**
-     * Từ chối nếu 2 dòng cùng sản phẩm, cùng NSX và cùng HSD (tức cùng một lô).
-     * Cùng một lô thì phải gộp số lượng vào một dòng.
-     */
     private void rejectDuplicateLines(List<ImportTicketDetailRequest> lines, Map<Long, Product> products) {
         Set<String> seen = new HashSet<>();
         for (ImportTicketDetailRequest line : lines) {
             Product product = products.get(line.getProductId());
-            String code = batchCodeGenerator.generate(product, line.getManufactureDate(), line.getExpiryDate());
-            if (!seen.add(product.getProductId() + "|" + code)) {
-                throw new BadRequestException("Sản phẩm '" + product.getProductName()
-                        + "' bị lặp cùng một lô (cùng ngày sản xuất và hạn dùng) trong phiếu. "
-                        + "Hãy gộp số lượng vào một dòng");
+            String code = (line.getBatchCode() != null && !line.getBatchCode().isBlank())
+                    ? line.getBatchCode().trim().toUpperCase()
+                    : batchCodeGenerator.generate(product, line.getManufactureDate(), line.getExpiryDate());
+            if (!seen.add(code)) {
+                throw new BadRequestException("Số lô '" + code + "' bị trùng lặp giữa các dòng trong cùng phiếu nhập! Mỗi dòng phải có số lô khác nhau.");
+            }
+            if (batchRepository.existsByBatchCodeIgnoreCase(code)) {
+                throw new BadRequestException("Số lô '" + code + "' đã được sử dụng ở lần nhập kho trước! Số lô phải khác nhau mỗi lần nhập kho.");
             }
         }
     }
 
-    /** Khóa dòng (SELECT ... FOR UPDATE) theo thứ tự id tăng dần. */
     private Map<Long, Product> lockProducts(Collection<Long> ids) {
         Map<Long, Product> map = new LinkedHashMap<>();
         for (Long productId : new TreeSet<>(ids)) {
@@ -248,35 +233,38 @@ public class IImportTicketService implements ImportTicketService {
         return (int) sum;
     }
 
-    /**
-     * Mã lô được sinh theo quy tắc từ SKU + NSX + HSD; đã có lô đó thì dùng lại, chưa có thì tạo mới.
-     * Hàm này chạy khi sản phẩm đã bị khóa dòng nên không lo hai phiếu cùng tạo một lô.
-     */
     private Batch resolveBatch(Product product, ImportTicketDetailRequest line) {
-        String code = batchCodeGenerator.generate(product, line.getManufactureDate(), line.getExpiryDate());
+        String code = (line.getBatchCode() != null && !line.getBatchCode().isBlank())
+                ? line.getBatchCode().trim().toUpperCase()
+                : batchCodeGenerator.generate(product, line.getManufactureDate(), line.getExpiryDate());
         LocalDate manufacture = line.getManufactureDate();
         LocalDate expiry = line.getExpiryDate();
 
-        if (manufacture != null && !expiry.isAfter(manufacture)) {
-            throw new BadRequestException("Lô '" + code + "': hạn dùng phải sau ngày sản xuất");
+        if (manufacture == null) {
+            throw new BadRequestException("Lô '" + code + "': Vui lòng nhập ngày sản xuất trước khi nhập hạn sử dụng");
+        }
+        if (manufacture.isAfter(LocalDate.now())) {
+            throw new BadRequestException("Lô '" + code + "': Ngày sản xuất không được lớn hơn ngày hiện tại!");
+        }
+        if (manufacture.isBefore(LocalDate.now().minusYears(1))) {
+            throw new BadRequestException("Lô '" + code + "': Chỉ cho phép nhập sản phẩm có ngày sản xuất trong vòng 1 năm gần đây (Từ "
+                    + LocalDate.now().minusYears(1) + " đến " + LocalDate.now() + ")!");
+        }
+        if (expiry == null) {
+            throw new BadRequestException("Lô '" + code + "': Vui lòng nhập đầy đủ hạn sử dụng!");
+        }
+        if (expiry.isBefore(manufacture.plusYears(3))) {
+            throw new BadRequestException("Lô '" + code + "': Hạn sử dụng phải tối thiểu 3 năm kể từ ngày sản xuất (Từ "
+                    + manufacture.plusYears(3) + " trở đi)!");
         }
         if (!expiry.isAfter(LocalDate.now())) {
             throw new BadRequestException("Lô '" + code + "' đã hết hạn hoặc hết hạn hôm nay, không thể nhập kho");
         }
 
-        Optional<Batch> existing = batchRepository.findByProductAndBatchCode(product, code);
-        if (existing.isPresent()) {
-            Batch batch = existing.get();
-            if (conflicts(batch.getManufactureDate(), manufacture) || conflicts(batch.getExpiryDate(), expiry)) {
-                throw new BadRequestException("Lô '" + code + "' của sản phẩm '" + product.getProductName()
-                        + "' đã tồn tại với ngày sản xuất/hạn dùng khác (dữ liệu lô cũ). "
-                        + "Hãy kiểm tra lại dữ liệu lô này");
-            }
-            if (batch.getManufactureDate() == null && manufacture != null) {
-                batch.setManufactureDate(manufacture);
-            }
-            return batch;
+        if (batchRepository.existsByBatchCodeIgnoreCase(code)) {
+            throw new BadRequestException("Số lô '" + code + "' đã tồn tại từ lần nhập kho trước! Số lô phải khác nhau mỗi lần nhập kho.");
         }
+
         return batchRepository.save(Batch.builder()
                 .product(product)
                 .batchCode(code)
@@ -286,9 +274,50 @@ public class IImportTicketService implements ImportTicketService {
                 .build());
     }
 
-    // Hai ngày được coi là mâu thuẫn khi cả hai đều có giá trị mà khác nhau
-    private boolean conflicts(LocalDate existing, LocalDate incoming) {
-        return existing != null && incoming != null && !existing.equals(incoming);
+    private Product resolveProductByImportPrice(Product baseProduct, BigDecimal incomingPrice) {
+        BigDecimal existingPrice = baseProduct.getImportPrice();
+        boolean hasExistingPrice = existingPrice != null && existingPrice.compareTo(BigDecimal.ZERO) > 0;
+        boolean hasStockOrBatches = (baseProduct.getStockQuantity() != null && baseProduct.getStockQuantity() > 0)
+                || !batchRepository.findByProduct(baseProduct).isEmpty();
+
+        if (!hasExistingPrice || !hasStockOrBatches || existingPrice.compareTo(incomingPrice) == 0) {
+            return baseProduct;
+        }
+
+        // Tìm xem đã có dòng sản phẩm tách riêng nào cùng tên và cùng mức giá vốn mới này chưa
+        for (Product p : productRepository.findAll()) {
+            if (p.getProductName() != null
+                    && p.getProductName().trim().equalsIgnoreCase(baseProduct.getProductName().trim())
+                    && p.getImportPrice() != null
+                    && p.getImportPrice().compareTo(incomingPrice) == 0) {
+                return p;
+            }
+        }
+
+        // Nếu chưa có, tách riêng thành 1 dòng sản phẩm mới với giá vốn mới, giữ nguyên dòng sản phẩm và lô cũ với giá cũ
+        String baseSku = (baseProduct.getSku() != null ? baseProduct.getSku() : "SKU-SP").replaceAll("(?i)-G\\d+$", "");
+        int seq = 2;
+        String newSku = baseSku + "-G" + seq;
+        while (productRepository.existsBySku(newSku)) {
+            seq++;
+            newSku = baseSku + "-G" + seq;
+        }
+
+        Product splitProduct = Product.builder()
+                .sku(newSku)
+                .productName(baseProduct.getProductName())
+                .brand(baseProduct.getBrand())
+                .category(baseProduct.getCategory())
+                .unit(baseProduct.getUnit())
+                .importPrice(incomingPrice)
+                .sellingPrice(baseProduct.getSellingPrice() != null ? baseProduct.getSellingPrice() : BigDecimal.ZERO)
+                .minStock(baseProduct.getMinStock() != null ? baseProduct.getMinStock() : 10)
+                .maxStock(baseProduct.getMaxStock() != null ? baseProduct.getMaxStock() : 500)
+                .status("ACTIVE")
+                .stockQuantity(0)
+                .build();
+
+        return productRepository.save(splitProduct);
     }
 
     private ImportStatus parseStatus(String status) {

@@ -29,6 +29,9 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
   const [tickets, setTickets] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [batches, setBatches] = useState([]);
+  const [brands, setBrands] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Filters: Tháng & Năm (Tiêu chí B4)
@@ -42,12 +45,52 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [supplierId, setSupplierId] = useState('');
   const [notes, setNotes] = useState('');
+  const [modalBrandFilter, setModalBrandFilter] = useState('ALL');
+  const [modalCategoryFilter, setModalCategoryFilter] = useState('ALL');
+
+  const getTodayLocalStr = () => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const getOneYearAgoLocalStr = () => {
+    const now = new Date();
+    const yyyy = now.getFullYear() - 1;
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const addThreeYears = (dateStr) => {
+    if (!dateStr) return '';
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      const y = parseInt(parts[0], 10) + 3;
+      return `${y}-${parts[1]}-${parts[2]}`;
+    }
+    const d = new Date(dateStr);
+    d.setFullYear(d.getFullYear() + 3);
+    return d.toISOString().split('T')[0];
+  };
+
+  const getUsedBatchCodes = (batchList = batches, ticketList = tickets, extraLines = []) => {
+    return warehouseService.getAllUsedBatchCodes(batchList, ticketList, extraLines);
+  };
+
+  const generateNextBatchCode = (batchList = batches, ticketList = tickets, extraLines = []) => {
+    return warehouseService.generateUniqueBatchCode(batchList, ticketList, extraLines);
+  };
+
   const [details, setDetails] = useState([
     {
       productId: '',
       batchCode: 'LOT-' + new Date().getFullYear() + '-01',
-      manufactureDate: new Date().toISOString().split('T')[0],
-      expiryDate: new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      manufactureDate: '',
+      minExpiryDate: '',
+      expiryDate: '',
       quantity: 50,
       unitPrice: 680000
     }
@@ -66,25 +109,40 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [tRes, sRes, pRes] = await Promise.all([
+      const [tRes, sRes, pRes, cRes, bRes, brRes] = await Promise.all([
         warehouseService.getImportTickets(),
         warehouseService.getSuppliers(),
-        warehouseService.getProducts()
+        warehouseService.getProducts(),
+        warehouseService.getCategories(),
+        warehouseService.getBatches(),
+        warehouseService.getBrands()
       ]);
-      setTickets(tRes.tickets || []);
-      setSuppliers(sRes.suppliers || []);
-      setProducts(pRes.products || []);
+      const loadedTickets = tRes.tickets || [];
+      const loadedSuppliers = sRes.suppliers || [];
+      const loadedProducts = pRes.products || [];
+      const loadedCategories = cRes.categories || [];
+      const loadedBatches = bRes.batches || [];
+      const loadedBrands = brRes.brands || [];
 
-      if (sRes.suppliers?.length > 0) setSupplierId(sRes.suppliers[0].id);
-      if (pRes.products?.length > 0) {
+      setTickets(loadedTickets);
+      setSuppliers(loadedSuppliers);
+      setProducts(loadedProducts);
+      setCategories(loadedCategories);
+      setBatches(loadedBatches);
+      setBrands(loadedBrands);
+
+      if (loadedSuppliers.length > 0) setSupplierId(loadedSuppliers[0].id);
+      if (loadedProducts.length > 0) {
+        const nextCode = generateNextBatchCode(loadedBatches, loadedTickets, []);
         setDetails([
           {
-            productId: pRes.products[0].productId,
-            batchCode: 'LOT-' + new Date().getFullYear() + '-01',
-            manufactureDate: new Date().toISOString().split('T')[0],
-            expiryDate: new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+            productId: loadedProducts[0].productId,
+            batchCode: nextCode,
+            manufactureDate: '',
+            minExpiryDate: '',
+            expiryDate: '',
             quantity: 50,
-            unitPrice: pRes.products[0].importPrice || 100000
+            unitPrice: loadedProducts[0].importPrice || 100000
           }
         ]);
       }
@@ -95,15 +153,47 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
     }
   };
 
-  const addLine = () => {
+  const openCreateModal = () => {
+    setErrorMsg('');
+    setNotes('');
+    setModalBrandFilter('ALL');
+    setModalCategoryFilter('ALL');
+    if (suppliers.length > 0 && !supplierId) {
+      setSupplierId(suppliers[0].id);
+    }
     const firstProd = products[0];
+    const nextCode = generateNextBatchCode(batches, tickets, []);
+    setDetails([
+      {
+        productId: firstProd ? firstProd.productId : '',
+        batchCode: nextCode,
+        manufactureDate: '',
+        minExpiryDate: '',
+        expiryDate: '',
+        quantity: 50,
+        unitPrice: firstProd ? (firstProd.importPrice || 100000) : 100000
+      }
+    ]);
+    setIsModalOpen(true);
+  };
+
+  const addLine = () => {
+    const available = products.filter(p => {
+      const matchBrand = modalBrandFilter === 'ALL' || p.brand === modalBrandFilter;
+      const matchCat = modalCategoryFilter === 'ALL' || String(p.categoryId) === String(modalCategoryFilter) || String(p.parentCategoryId) === String(modalCategoryFilter);
+      return matchBrand && matchCat;
+    });
+    const firstProd = available.length > 0 ? available[0] : products[0];
+    const nextCode = generateNextBatchCode(batches, tickets, details);
+
     setDetails([
       ...details,
       {
         productId: firstProd ? firstProd.productId : '',
-        batchCode: 'LOT-' + new Date().getFullYear() + '-' + Math.floor(10 + Math.random() * 90),
-        manufactureDate: new Date().toISOString().split('T')[0],
-        expiryDate: new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        batchCode: nextCode,
+        manufactureDate: '',
+        minExpiryDate: '',
+        expiryDate: '',
         quantity: 20,
         unitPrice: firstProd ? firstProd.importPrice || 100000 : 100000
       }
@@ -117,11 +207,41 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
 
   const updateLine = (index, field, value) => {
     const next = [...details];
+    if (field === 'manufactureDate' && value) {
+      const todayStr = getTodayLocalStr();
+      const oneYearAgoStr = getOneYearAgoLocalStr();
+      if (value > todayStr) {
+        setErrorMsg(`Dòng ${index + 1}: Ngày sản xuất không được lớn hơn ngày hiện tại (${todayStr})!`);
+        return;
+      }
+      if (value < oneYearAgoStr) {
+        setErrorMsg(`Dòng ${index + 1}: Chỉ cho phép nhập sản phẩm có ngày sản xuất trong vòng 1 năm gần đây (từ ${oneYearAgoStr} đến ${todayStr})!`);
+        return;
+      }
+    }
     next[index][field] = value;
     if (field === 'productId') {
       const p = products.find(item => item.productId === Number(value));
       if (p) {
         next[index].unitPrice = p.importPrice || 0;
+      }
+      const otherLines = next.filter((_, idx) => idx !== index);
+      const used = getUsedBatchCodes(batches, tickets, otherLines);
+      const curCode = (next[index].batchCode || '').trim().toUpperCase();
+      if (!curCode || used.has(curCode)) {
+        next[index].batchCode = generateNextBatchCode(batches, tickets, otherLines);
+      }
+    }
+    if (field === 'manufactureDate') {
+      if (value) {
+        const minExp = addThreeYears(value);
+        next[index].minExpiryDate = minExp;
+        if (next[index].expiryDate && next[index].expiryDate < minExp) {
+          next[index].expiryDate = minExp;
+        }
+      } else {
+        next[index].minExpiryDate = '';
+        next[index].expiryDate = '';
       }
     }
     setDetails(next);
@@ -137,13 +257,67 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
     setErrorMsg('');
     setSuccessNotice('');
     try {
+      if (!supplierId) {
+        throw new Error('Vui lòng chọn Nhà cung cấp trước khi lập phiếu nhập kho!');
+      }
+      if (!details || details.length === 0) {
+        throw new Error('Phiếu nhập kho phải có ít nhất 1 dòng sản phẩm!');
+      }
+
+      const todayStr = getTodayLocalStr();
+      const oneYearAgoStr = getOneYearAgoLocalStr();
+      const existingCodes = getUsedBatchCodes(batches, tickets, []);
+      const seenInTicket = new Set();
+
+      for (let i = 0; i < details.length; i++) {
+        const d = details[i];
+        if (!d.productId) {
+          throw new Error(`Dòng ${i + 1}: Vui lòng chọn Sản phẩm mỹ phẩm!`);
+        }
+
+        const code = (d.batchCode || '').trim().toUpperCase();
+        if (!code) {
+          throw new Error(`Dòng ${i + 1}: Vui lòng nhập Số lô sản xuất!`);
+        }
+        if (seenInTicket.has(code)) {
+          throw new Error(`Dòng ${i + 1}: Số lô "${code}" bị trùng lặp trong cùng phiếu nhập! Mỗi dòng phải có số lô khác nhau.`);
+        }
+        if (existingCodes.has(code)) {
+          throw new Error(`Dòng ${i + 1}: Số lô "${code}" đã được sử dụng ở lần nhập kho trước! Số lô phải khác nhau mỗi lần nhập kho.`);
+        }
+        seenInTicket.add(code);
+
+        if (!d.manufactureDate) {
+          throw new Error(`Dòng ${i + 1}: Vui lòng nhập đầy đủ Ngày sản xuất (NSX)!`);
+        }
+        if (d.manufactureDate > todayStr) {
+          throw new Error(`Dòng ${i + 1}: Ngày sản xuất (${d.manufactureDate}) không được lớn hơn ngày hiện tại (${todayStr})!`);
+        }
+        if (d.manufactureDate < oneYearAgoStr) {
+          throw new Error(`Dòng ${i + 1}: Ngày sản xuất (${d.manufactureDate}) đã quá 1 năm! Chỉ cho phép nhập sản phẩm có ngày sản xuất trong 1 năm gần đây (từ ${oneYearAgoStr} đến ${todayStr}).`);
+        }
+        if (!d.expiryDate) {
+          throw new Error(`Dòng ${i + 1}: Vui lòng nhập đầy đủ Hạn sử dụng (HSD)!`);
+        }
+        const minExp = addThreeYears(d.manufactureDate);
+        if (d.expiryDate < minExp) {
+          throw new Error(`Dòng ${i + 1}: Hạn sử dụng (${d.expiryDate}) phải tối thiểu 3 năm kể từ Ngày sản xuất (${d.manufactureDate}). Hạn hợp lệ tối thiểu từ ngày ${minExp} trở đi!`);
+        }
+        if (d.quantity === '' || d.quantity === null || d.quantity === undefined || Number(d.quantity) <= 0) {
+          throw new Error(`Dòng ${i + 1}: Vui lòng nhập Số lượng nhập hợp lệ (lớn hơn 0)!`);
+        }
+        if (d.unitPrice === '' || d.unitPrice === null || d.unitPrice === undefined || Number(d.unitPrice) <= 0) {
+          throw new Error(`Dòng ${i + 1}: Vui lòng nhập Đơn giá nhập hợp lệ (lớn hơn 0)!`);
+        }
+      }
+
       const payload = {
         supplierId: Number(supplierId),
         notes,
         details: details.map(d => ({
           productId: Number(d.productId),
-          batchCode: d.batchCode,
-          manufactureDate: d.manufactureDate || null,
+          batchCode: d.batchCode.trim().toUpperCase(),
+          manufactureDate: d.manufactureDate,
           expiryDate: d.expiryDate,
           quantity: Number(d.quantity),
           unitPrice: Number(d.unitPrice)
@@ -225,10 +399,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
         </div>
 
         <button
-          onClick={() => {
-            setErrorMsg('');
-            setIsModalOpen(true);
-          }}
+          onClick={openCreateModal}
           className="flex items-center justify-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 transition-all shrink-0 active:scale-95"
         >
           <Plus className="w-4 h-4" />
@@ -567,38 +738,82 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
         onClose={() => setIsModalOpen(false)}
         title="Lập Phiếu Nhập Kho"
         subtitle="Nhập hàng hóa, cập nhật số lượng tồn và thông tin lô sản xuất"
-        maxWidth="max-w-4xl"
+        maxWidth="max-w-5xl"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {errorMsg && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               {errorMsg}
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Bộ lọc liên hoàn: Nhà cung cấp -> Brand -> Danh mục (Yêu cầu 9) */}
+          <div className="p-3.5 bg-gradient-to-r from-[#F0FAF5] to-emerald-50 rounded-2xl border border-[#BDEFD4] grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Nhà cung cấp mỹ phẩm *</label>
+              <label className="block text-xs font-bold text-[#036666] mb-1">1. Nhà cung cấp *</label>
               <CustomSelect
                 value={supplierId}
-                onChange={(val) => setSupplierId(val)}
-                options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+                onChange={(val) => {
+                  setSupplierId(val);
+                  setModalBrandFilter('ALL');
+                }}
+                options={suppliers.map((s) => ({ value: s.id, label: s.name, sublabel: s.supplierCode }))}
                 placeholder="-- Chọn nhà cung cấp --"
                 required={true}
-                rounded="rounded-2xl"
+                rounded="rounded-xl"
               />
             </div>
-
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú phiếu nhập</label>
-              <input
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="VD: Nhập định kỳ đầu tháng từ L'Oréal..."
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+              <label className="block text-xs font-bold text-[#036666] mb-1">2. Lọc Thương hiệu (Brand)</label>
+              {(() => {
+                const supplierBrands = supplierId
+                  ? brands.filter(b => Number(b.supplierId) === Number(supplierId))
+                  : brands;
+                const brandNames = supplierBrands.length > 0
+                  ? supplierBrands.map(b => b.brandName)
+                  : [...new Set(products.map(p => p.brand).filter(Boolean))];
+                return (
+                  <CustomSelect
+                    value={modalBrandFilter}
+                    onChange={(val) => setModalBrandFilter(val)}
+                    options={[
+                      { value: 'ALL', label: 'Tất cả thương hiệu của NCC' },
+                      ...brandNames.map(b => ({ value: b, label: b }))
+                    ]}
+                    placeholder="-- Tất cả thương hiệu --"
+                    rounded="rounded-xl"
+                  />
+                );
+              })()}
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#036666] mb-1">3. Lọc Danh mục sản phẩm</label>
+              <CustomSelect
+                value={modalCategoryFilter}
+                onChange={(val) => setModalCategoryFilter(val)}
+                options={[
+                  { value: 'ALL', label: 'Tất cả danh mục' },
+                  ...categories.map(c => ({
+                    value: c.categoryId,
+                    label: c.parentName ? `${c.parentName} ➜ ${c.categoryName}` : c.categoryName,
+                    sublabel: c.categoryCode
+                  }))
+                ]}
+                placeholder="-- Tất cả danh mục --"
+                rounded="rounded-xl"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú phiếu nhập</label>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Nhập ghi chú phiếu nhập"
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+            />
           </div>
 
           {/* Product Lines */}
@@ -618,110 +833,141 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
             </div>
 
             <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
-              {details.map((line, idx) => (
-                <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2 items-center text-xs">
-                  {/* Product */}
-                  <div className="col-span-12 sm:col-span-3">
-                    <div className="flex items-center justify-between mb-0.5">
-                      <label className="block text-[10px] font-semibold text-slate-500">Sản phẩm mỹ phẩm</label>
-                      {(() => {
-                        const sel = products.find(p => p.productId === Number(line.productId));
-                        return sel ? (
-                          <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                            Tồn: {sel.stockQuantity || 0} {sel.unit || ''}
-                          </span>
-                        ) : null;
-                      })()}
+              {details.map((line, idx) => {
+                const availableForLine = products.filter(p => {
+                  const matchBrand = modalBrandFilter === 'ALL' || p.brand === modalBrandFilter;
+                  const matchCat = modalCategoryFilter === 'ALL' || String(p.categoryId) === String(modalCategoryFilter) || String(p.parentCategoryId) === String(modalCategoryFilter);
+                  return matchBrand && matchCat;
+                });
+
+                return (
+                  <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2.5 items-end text-xs">
+                    {/* Product */}
+                    <div className="col-span-12 sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        Sản phẩm mỹ phẩm *
+                      </label>
+                      <CustomSelect
+                        value={line.productId}
+                        onChange={(val) => updateLine(idx, 'productId', val)}
+                        options={availableForLine.map((p) => ({
+                          value: p.productId,
+                          label: p.productName,
+                          sublabel: `${p.brand ? `[${p.brand}] ` : ''}Mã: ${p.sku} • Giá vốn: ${formatVND(p.importPrice)} • Tồn: ${p.stockQuantity || 0} ${p.unit || ''}`
+                        }))}
+                        placeholder="-- Chọn sản phẩm --"
+                        rounded="rounded-xl"
+                        buttonClassName="h-[38px] !py-0 px-3"
+                        searchable={true}
+                      />
                     </div>
-                    <CustomSelect
-                      value={line.productId}
-                      onChange={(val) => updateLine(idx, 'productId', val)}
-                      options={products.map((p) => ({
-                        value: p.productId,
-                        label: p.productName,
-                        sublabel: `Mã: ${p.sku} • Tồn: ${p.stockQuantity || 0} ${p.unit || ''}`
-                      }))}
-                      placeholder="-- Chọn sản phẩm --"
-                      rounded="rounded-xl"
-                      searchable={true}
-                    />
-                  </div>
 
-                  {/* Batch Code */}
-                  <div className="col-span-6 sm:col-span-1">
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Số Lô</label>
-                    <input
-                      type="text"
-                      required
-                      value={line.batchCode}
-                      onChange={(e) => updateLine(idx, 'batchCode', e.target.value)}
-                      className="w-full px-2 py-2 rounded-xl bg-white border border-slate-200 font-mono uppercase text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
-                    />
-                  </div>
+                    {/* Batch Code */}
+                    <div className="col-span-6 sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        Số lô *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          required
+                          value={line.batchCode}
+                          onChange={(e) => updateLine(idx, 'batchCode', e.target.value)}
+                          placeholder="Số lô sản xuất"
+                          className="w-full h-[38px] pl-2.5 pr-7 rounded-xl bg-white border border-slate-200 font-mono uppercase text-xs font-bold text-[#036666] focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                        />
+                        <button
+                          type="button"
+                          title="Tự động sinh mã lô mới không trùng"
+                          onClick={() => {
+                            const otherLines = details.filter((_, i) => i !== idx);
+                            const freshCode = generateNextBatchCode(batches, tickets, [...otherLines, { batchCode: line.batchCode }]);
+                            updateLine(idx, 'batchCode', freshCode);
+                          }}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-[#248277] hover:text-[#036666] hover:bg-[#EBF9F1] rounded-lg transition-colors cursor-pointer text-xs font-bold"
+                        >
+                          ↻
+                        </button>
+                      </div>
+                    </div>
 
-                  {/* Manufacture Date */}
-                  <div className="col-span-6 sm:col-span-2">
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Ngày SX (MFG)</label>
-                    <CustomDatePicker
-                      value={line.manufactureDate}
-                      onChange={(val) => updateLine(idx, 'manufactureDate', val)}
-                      placeholder="Chọn ngày SX..."
-                      required={true}
-                      rounded="rounded-xl"
-                    />
-                  </div>
+                    {/* Manufacture Date */}
+                    <div className="col-span-6 sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        Ngày SX (MFG) *
+                      </label>
+                      <CustomDatePicker
+                        value={line.manufactureDate}
+                        onChange={(val) => updateLine(idx, 'manufactureDate', val)}
+                        minDate={getOneYearAgoLocalStr()}
+                        maxDate={getTodayLocalStr()}
+                        placeholder="Chọn ngày SX"
+                        required={true}
+                        rounded="rounded-xl"
+                        buttonClassName="h-[38px] !py-0 px-2.5"
+                      />
+                    </div>
 
-                  {/* Expiry Date */}
-                  <div className="col-span-6 sm:col-span-2">
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Hạn dùng (EXP)</label>
-                    <CustomDatePicker
-                      value={line.expiryDate}
-                      onChange={(val) => updateLine(idx, 'expiryDate', val)}
-                      placeholder="Chọn hạn dùng..."
-                      required={true}
-                      rounded="rounded-xl"
-                    />
-                  </div>
+                    {/* Expiry Date */}
+                    <div className="col-span-6 sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        Hạn dùng (EXP) *
+                      </label>
+                      <CustomDatePicker
+                        value={line.expiryDate}
+                        onChange={(val) => updateLine(idx, 'expiryDate', val)}
+                        placeholder={!line.manufactureDate ? "Nhập Ngày SX" : "Chọn hạn dùng"}
+                        disabled={!line.manufactureDate}
+                        minDate={line.minExpiryDate || (line.manufactureDate ? addThreeYears(line.manufactureDate) : undefined)}
+                        required={true}
+                        rounded="rounded-xl"
+                        buttonClassName="h-[38px] !py-0 px-2.5"
+                      />
+                    </div>
 
-                  {/* Quantity */}
-                  <div className="col-span-3 sm:col-span-1">
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Số lượng</label>
-                    <input
-                      type="number"
-                      min="1"
-                      required
-                      value={line.quantity}
-                      onChange={(e) => updateLine(idx, 'quantity', e.target.value)}
-                      className="w-full px-2 py-1.5 rounded-lg bg-white border border-slate-200 font-bold text-center text-xs"
-                    />
-                  </div>
+                    {/* Quantity */}
+                    <div className="col-span-4 sm:col-span-1">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        Số lượng *
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={line.quantity}
+                        onChange={(e) => updateLine(idx, 'quantity', e.target.value)}
+                        className="w-full h-[38px] px-2 rounded-xl bg-white border border-slate-200 font-bold text-center text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                      />
+                    </div>
 
-                  {/* Unit Price */}
-                  <div className="col-span-6 sm:col-span-2">
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Đơn giá (VNĐ)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      required
-                      value={line.unitPrice}
-                      onChange={(e) => updateLine(idx, 'unitPrice', e.target.value)}
-                      className="w-full px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-right text-xs"
-                    />
+                    {/* Unit Price & Delete Button */}
+                    <div className="col-span-8 sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
+                        Đơn giá (VNĐ) *
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="1"
+                          required
+                          value={line.unitPrice}
+                          onChange={(e) => updateLine(idx, 'unitPrice', e.target.value)}
+                          className="w-full h-[38px] flex-1 min-w-0 px-2.5 rounded-xl bg-white border border-slate-200 text-right font-semibold text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                        />
+                        <button
+                          type="button"
+                          disabled={details.length <= 1}
+                          onClick={() => removeLine(idx)}
+                          title="Xóa dòng này"
+                          className="h-[38px] w-[34px] shrink-0 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 rounded-xl transition-colors"
+                        >
+                          <Trash className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
-
-                  {/* Delete Button */}
-                  <div className="col-span-3 sm:col-span-1 text-center pt-3">
-                    <button
-                      type="button"
-                      disabled={details.length <= 1}
-                      onClick={() => removeLine(idx)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 disabled:opacity-30 rounded"
-                    >
-                      <Trash className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

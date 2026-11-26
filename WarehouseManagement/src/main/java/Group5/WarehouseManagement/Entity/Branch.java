@@ -26,9 +26,6 @@ public class Branch {
     @Column(name = "branch_id")
     private Long branchId;
 
-    @Column(name = "branch_code", length = 30)
-    private String branchCode;
-
     @Column(name = "branch_name", nullable = false, length = 100)
     private String branchName;
 

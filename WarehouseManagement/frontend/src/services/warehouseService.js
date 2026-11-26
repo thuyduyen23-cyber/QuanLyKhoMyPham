@@ -3,6 +3,7 @@ import {
   initialCategories,
   initialBranches,
   initialSuppliers,
+  initialBrands,
   initialProducts,
   initialBatches,
   initialImportTickets,
@@ -15,10 +16,11 @@ const MOCK_PRODUCTS_KEY = 'mock_cosmetic_products';
 const MOCK_CATEGORIES_KEY = 'mock_cosmetic_categories';
 const MOCK_BATCHES_KEY = 'mock_cosmetic_batches';
 const MOCK_SUPPLIERS_KEY = 'mock_cosmetic_suppliers';
+const MOCK_BRANDS_KEY = 'mock_cosmetic_brands';
 const MOCK_BRANCHES_KEY = 'mock_cosmetic_branches';
 const MOCK_IMPORTS_KEY = 'mock_cosmetic_imports';
 const MOCK_EXPORTS_KEY = 'mock_cosmetic_exports';
-const MOCK_USERS_KEY = 'mock_cosmetic_users_v3';
+const MOCK_USERS_KEY = 'mock_cosmetic_users_v5';
 
 function getLocalData(key, fallback) {
   try {
@@ -36,29 +38,255 @@ function setLocalData(key, val) {
 }
 
 // In-memory / localStorage state
-let localProducts = getLocalData(MOCK_PRODUCTS_KEY, initialProducts);
-if (!localProducts || !localProducts.some(p => p.status === 'INACTIVE')) {
-  localProducts = initialProducts;
-  setLocalData(MOCK_PRODUCTS_KEY, localProducts);
-}
 let localCategories = getLocalData(MOCK_CATEGORIES_KEY, initialCategories);
+let localProducts = getLocalData(MOCK_PRODUCTS_KEY, initialProducts);
+
+function syncCategoriesAndClassifyProducts(catList, prodList) {
+  const categories = Array.isArray(catList) ? [...catList] : [...initialCategories];
+  const products = Array.isArray(prodList) ? [...prodList] : [...initialProducts];
+
+  const norm = (str) => (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+
+  // 1. Đảm bảo đầy đủ 5 ngành hàng cha và các danh mục sản phẩm con (Subcategories)
+  initialCategories.forEach((initCat) => {
+    if (!initCat.parentId) {
+      const existsParent = categories.find(
+        c => Number(c.categoryId) === Number(initCat.categoryId) || (c.categoryCode && c.categoryCode === initCat.categoryCode)
+      );
+      if (!existsParent) {
+        categories.push({ ...initCat });
+      }
+    }
+  });
+
+  initialCategories.filter(c => c.parentId != null).forEach((subTemplate) => {
+    const parentObj = categories.find(
+      c => !c.parentId && (
+        Number(c.categoryId) === Number(subTemplate.parentId) ||
+        norm(c.categoryName).includes(norm(subTemplate.parentName || '').split('(')[0].trim())
+      )
+    ) || categories.find(c => Number(c.categoryId) === Number(subTemplate.parentId));
+
+    const parentId = parentObj ? parentObj.categoryId : subTemplate.parentId;
+    const parentName = parentObj ? parentObj.categoryName : subTemplate.parentName;
+
+    const existingSub = categories.find(c => {
+      if (Number(c.categoryId) === Number(subTemplate.categoryId)) return true;
+      if (c.categoryCode && subTemplate.categoryCode && c.categoryCode.toUpperCase() === subTemplate.categoryCode.toUpperCase()) return true;
+      const n1 = norm(c.categoryName);
+      const n2 = norm(subTemplate.categoryName);
+      if (n1 === n2) return true;
+      if (n2.includes('sua rua mat') && (n1 === 'sua rua mat' || n1.includes('sua rua mat'))) return true;
+      return false;
+    });
+
+    if (existingSub) {
+      if (!existingSub.parentId) {
+        existingSub.parentId = parentId;
+        existingSub.parentName = parentName;
+      }
+      if (!existingSub.categoryCode) {
+        existingSub.categoryCode = subTemplate.categoryCode;
+      }
+    } else {
+      categories.push({
+        ...subTemplate,
+        parentId,
+        parentName
+      });
+    }
+  });
+
+  // Helper tìm danh mục con theo mã code hoặc từ khóa tên
+  const findSubCat = (code, nameKeyword) => {
+    return categories.find(c =>
+      c.parentId != null && (
+        (c.categoryCode && c.categoryCode.toUpperCase() === code) ||
+        norm(c.categoryName).includes(nameKeyword)
+      )
+    );
+  };
+
+  // 2. Tự động phân nhóm toàn bộ các sản phẩm có sẵn trong kho vào đúng danh mục nhỏ
+  products.forEach((p) => {
+    p.status = 'ACTIVE';
+    const text = norm(`${p.productName || ''} ${p.sku || ''}`);
+
+    // Bổ sung brand nếu sản phẩm cũ chưa có brand
+    if (!p.brand || p.brand === 'Khác') {
+      if (text.includes('la roche')) p.brand = 'La Roche-Posay';
+      else if (text.includes('cerave')) p.brand = 'CeraVe';
+      else if (text.includes('anessa')) p.brand = 'Anessa';
+      else if (text.includes('bioderma')) p.brand = 'Bioderma';
+      else if (text.includes('estee')) p.brand = 'Estée Lauder';
+      else if (text.includes('simple')) p.brand = 'Simple';
+      else if (text.includes('avene')) p.brand = 'Avene';
+      else if (text.includes('mac')) p.brand = 'M.A.C';
+      else if (text.includes('innisfree')) p.brand = 'Innisfree';
+      else if (text.includes('cocoon')) p.brand = 'Cocoon';
+      else if (text.includes('chanel')) p.brand = 'Chanel';
+    }
+
+    const currentCat = categories.find(c =>
+      Number(c.categoryId) === Number(p.categoryId) ||
+      (p.categoryName && norm(c.categoryName) === norm(p.categoryName))
+    );
+    const isInSubCategory = currentCat && currentCat.parentId != null;
+
+    let matchedSub = isInSubCategory ? currentCat : null;
+
+    if (!matchedSub) {
+      if (text.includes('srm') || text.includes('sua rua mat') || text.includes('foaming') || text.includes('gel rua mat')) {
+        matchedSub = findSubCat('DM-FOAM', 'sua rua mat');
+      } else if (text.includes('serum') || text.includes('tinh chat') || text.includes('hyalu b5') || text.includes('night repair')) {
+        matchedSub = findSubCat('DM-SERUM', 'serum');
+      } else if (text.includes('chong nang') || text.includes('sun') || text.includes('anessa') || text.includes('spf')) {
+        matchedSub = findSubCat('DM-SUN', 'chong nang');
+      } else if (text.includes('tay trang') || text.includes('sensibio') || text.includes('bioderma') || text.includes('micellar')) {
+        matchedSub = findSubCat('DM-CLEANSER', 'tay trang');
+      } else if (text.includes('kem duong') || text.includes('duong am') || text.includes('hydrating') || text.includes('xit khoang') || text.includes('simple') || text.includes('avene')) {
+        matchedSub = findSubCat('DM-CREAM', 'kem duong');
+      } else if (text.includes('son') || text.includes('lipstick') || text.includes('ruby woo')) {
+        matchedSub = findSubCat('DM-SON', 'son');
+      } else if (text.includes('phan') || text.includes('kem nen') || text.includes('powder') || text.includes('cushion')) {
+        matchedSub = findSubCat('DM-POWDER', 'phan');
+      } else if (text.includes('dau goi') || text.includes('dau xa') || text.includes('toc') || text.includes('pomelo') || text.includes('buoi') || text.includes('shampoo')) {
+        matchedSub = findSubCat('DM-SHAMPOO', 'dau goi');
+      } else if (text.includes('nuoc hoa') || text.includes('perfume') || text.includes('parfum') || text.includes('coco')) {
+        matchedSub = findSubCat('DM-EDP', 'nuoc hoa');
+      } else if (text.includes('sua tam') || text.includes('duong the') || text.includes('body')) {
+        matchedSub = findSubCat('DM-BODYWASH', 'sua tam');
+      }
+    }
+
+    // Nếu sản phẩm cũ chỉ mới gán vào ngành hàng cha hoặc chưa phân loại, tự động gán vào danh mục con tương ứng
+    if (!matchedSub) {
+      const targetParentId = (currentCat && !currentCat.parentId)
+        ? currentCat.categoryId
+        : (p.parentCategoryId || null);
+      if (targetParentId) {
+        matchedSub = categories.find(c => Number(c.parentId) === Number(targetParentId)) || null;
+      }
+      if (!matchedSub) {
+        matchedSub = findSubCat('DM-CREAM', 'kem duong') || categories.find(c => c.parentId != null) || categories[0];
+      }
+    }
+
+    if (matchedSub) {
+      const parentCat = categories.find(c => Number(c.categoryId) === Number(matchedSub.parentId));
+      p.categoryId = Number(matchedSub.categoryId);
+      p.categoryName = matchedSub.categoryName;
+      p.parentCategoryId = parentCat ? Number(parentCat.categoryId) : (matchedSub.parentId ? Number(matchedSub.parentId) : Number(matchedSub.categoryId));
+      p.parentCategoryName = parentCat ? parentCat.categoryName : (matchedSub.parentName || matchedSub.categoryName);
+    }
+  });
+
+  // Cập nhật productCount cho từng danh mục
+  categories.forEach((c) => {
+    if (!c.parentId) {
+      const subIds = categories.filter(sc => Number(sc.parentId) === Number(c.categoryId)).map(sc => Number(sc.categoryId));
+      c.productCount = products.filter(p => Number(p.categoryId) === Number(c.categoryId) || Number(p.parentCategoryId) === Number(c.categoryId) || subIds.includes(Number(p.categoryId))).length;
+    } else {
+      c.productCount = products.filter(p => Number(p.categoryId) === Number(c.categoryId)).length;
+    }
+  });
+
+  return { categories, products };
+}
+
 let localBatches = getLocalData(MOCK_BATCHES_KEY, initialBatches);
+if (!localBatches || localBatches.length < 15) {
+  localBatches = initialBatches;
+  setLocalData(MOCK_BATCHES_KEY, localBatches);
+}
+
+function syncProductStocksWithBatches(prodList, batchList) {
+  const products = Array.isArray(prodList) ? prodList : [];
+  const batches = Array.isArray(batchList) ? batchList : [];
+
+  // Đảm bảo các lô mẫu trong initialBatches có mặt đầy đủ nếu sản phẩm tương ứng chưa có lô
+  initialBatches.forEach((ib) => {
+    const hasBatch = batches.some(b => Number(b.batchId) === Number(ib.batchId) || (b.batchCode && b.batchCode === ib.batchCode));
+    if (!hasBatch) {
+      batches.push({ ...ib });
+    }
+  });
+
+  products.forEach((p) => {
+    const prodBatches = batches.filter(b => Number(b.productId) === Number(p.productId));
+    if (prodBatches.length > 0) {
+      let sumQty = 0;
+      prodBatches.forEach((b) => {
+        b.productName = p.productName;
+        b.sku = p.sku;
+        const q = Math.max(0, Number(b.quantity) || 0);
+        b.quantity = q;
+        sumQty += q;
+      });
+      p.stockQuantity = sumQty;
+      p.isLowStock = p.stockQuantity <= (p.minStock || 10);
+    } else if ((Number(p.stockQuantity) || 0) > 0) {
+      // Nếu sản phẩm có tồn kho > 0 nhưng chưa có bản ghi lô thì tự tạo 1 lô khớp số lượng tồn
+      const now = new Date();
+      const mfgStr = `${now.getFullYear() - 1}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      const expStr = `${now.getFullYear() + 2}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      batches.push({
+        batchId: Date.now() + Math.floor(Math.random() * 1000),
+        productId: p.productId,
+        productName: p.productName,
+        sku: p.sku,
+        batchCode: `LOT-${(p.sku || 'SP').replace(/^SKU-/, '').slice(0, 8)}-${now.getFullYear()}`,
+        manufactureDate: mfgStr,
+        expiryDate: expStr,
+        quantity: Number(p.stockQuantity),
+        daysUntilExpiry: 730,
+        expiryStatus: 'VALID'
+      });
+      p.isLowStock = p.stockQuantity <= (p.minStock || 10);
+    } else {
+      p.stockQuantity = 0;
+      p.isLowStock = true;
+    }
+  });
+
+  return { products, batches };
+}
+
+const syncedInit = syncCategoriesAndClassifyProducts(localCategories, localProducts);
+localCategories = syncedInit.categories;
+localProducts = syncedInit.products;
+const syncedStock = syncProductStocksWithBatches(localProducts, localBatches);
+localProducts = syncedStock.products;
+localBatches = syncedStock.batches;
+setLocalData(MOCK_CATEGORIES_KEY, localCategories);
+setLocalData(MOCK_PRODUCTS_KEY, localProducts);
+setLocalData(MOCK_BATCHES_KEY, localBatches);
 let localSuppliers = getLocalData(MOCK_SUPPLIERS_KEY, initialSuppliers);
+let localBrands = getLocalData(MOCK_BRANDS_KEY, initialBrands);
 let localBranches = getLocalData(MOCK_BRANCHES_KEY, initialBranches);
 let localImports = getLocalData(MOCK_IMPORTS_KEY, initialImportTickets);
 let localExports = getLocalData(MOCK_EXPORTS_KEY, initialExportTickets);
 
-// Smart user sync: Đảm bảo bộ nhân sự data init mới nhất luôn được khởi tạo đầy đủ (Thùy Duyên: ADMIN, Tiến Đạt: MANAGER, Thanh Thảo & Mai Phương: STAFF)
-const MOCK_USERS_V3_KEY = 'mock_cosmetic_users_v3';
-let localUsers = getLocalData(MOCK_USERS_V3_KEY, null);
-if (!localUsers || !localUsers.some(u => u.username === 'thuyduyen' && u.role === 'ADMIN') || !localUsers.some(u => u.username === 'tiendat' && u.role === 'MANAGER')) {
+// Smart user sync: Đảm bảo bộ 4 nhân sự data init chuẩn (Admin: NV-ADMIN-00, Tiến Đạt: NV-MGR-01, Thanh Thảo: NV-STAFF-01, Mai Phương: NV-STAFF-02)
+let localUsers = getLocalData(MOCK_USERS_KEY, null);
+if (!localUsers || !localUsers.some(u => u.staffCode === 'NV-ADMIN-00') || localUsers.some(u => u.username === 'thuyduyen')) {
   localUsers = initialUsers;
-  setLocalData(MOCK_USERS_V3_KEY, localUsers);
   setLocalData(MOCK_USERS_KEY, localUsers);
-  try {
-    localStorage.removeItem('mock_cosmetic_users');
-    localStorage.removeItem('mock_cosmetic_users_v2');
-  } catch (e) {}
+  // Cập nhật lại session currentUser nếu trước đó lưu thuyduyen
+  const curr = getCurrentUserFromStorage();
+  if (curr && (curr.username === 'thuyduyen' || curr.role === 'ADMIN')) {
+    setCurrentUserToStorage({
+      username: 'admin',
+      fullName: 'Admin',
+      role: 'ADMIN',
+      position: 'Quản trị viên Hệ thống Cấp cao',
+      phoneNumber: '0901234567',
+      citizenId: '001095012345',
+      email: 'admin@cosmetic.vn',
+      branchId: 1,
+      branchName: 'Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm'
+    });
+  }
 }
 
 // Track whether backend is reachable
@@ -89,7 +317,7 @@ export const warehouseService = {
       const foundUser = localUsers.find(u => {
         const uLower = (u.username || '').toLowerCase();
         if (uLower === uname) return true;
-        if (uname === 'admin' && (u.username === 'thuyduyen' || u.username === 'admin')) return true;
+        if (uname === 'admin' && u.username === 'admin') return true;
         if (uname === 'manager' && u.username === 'tiendat') return true;
         if (uname === 'staff' && (u.username === 'thanhthao' || u.username === 'maiphuong')) return true;
         return false;
@@ -145,9 +373,20 @@ export const warehouseService = {
       const expiringSoonCount = localBatches.filter(b => b.expiryStatus === 'EXPIRING_SOON').length;
       const expiredCount = localBatches.filter(b => b.expiryStatus === 'EXPIRED').length;
 
+      const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
+      localCategories = synced.categories;
+      localProducts = synced.products;
+
       const categoryDistribution = {};
-      localCategories.forEach(c => {
-        categoryDistribution[c.categoryName] = localProducts.filter(p => p.categoryId === c.categoryId).length;
+      localCategories.filter(c => !c.parentId).forEach(c => {
+        const subIds = localCategories
+          .filter(sc => Number(sc.parentId) === Number(c.categoryId))
+          .map(sc => Number(sc.categoryId));
+        categoryDistribution[c.categoryName] = localProducts.filter(
+          p => Number(p.categoryId) === Number(c.categoryId) ||
+               Number(p.parentCategoryId) === Number(c.categoryId) ||
+               subIds.includes(Number(p.categoryId))
+        ).length;
       });
 
       const stats = {
@@ -182,16 +421,41 @@ export const warehouseService = {
 
       const res = await api.get(`/products?${query.toString()}`);
       isBackendLive = true;
-      return { products: res.content, total: res.totalElements, isLive: true };
+      const backendProducts = res.content || [];
+      const seenSkus = new Set(backendProducts.map(p => (p.sku || '').trim().toUpperCase()).filter(Boolean));
+      const mergedProducts = [...backendProducts];
+      (localProducts || []).forEach(lp => {
+        const sku = (lp.sku || '').trim().toUpperCase();
+        if (sku && !seenSkus.has(sku)) {
+          seenSkus.add(sku);
+          mergedProducts.push(lp);
+        }
+      });
+      const synced = syncCategoriesAndClassifyProducts(localCategories, mergedProducts);
+      localCategories = synced.categories;
+      localProducts = synced.products;
+      setLocalData(MOCK_CATEGORIES_KEY, localCategories);
+      setLocalData(MOCK_PRODUCTS_KEY, localProducts);
+      return { products: synced.products, total: synced.products.length, isLive: true };
     } catch (err) {
       isBackendLive = false;
+      const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
+      localCategories = synced.categories;
+      localProducts = synced.products;
+      const syncedStock = syncProductStocksWithBatches(localProducts, localBatches);
+      localProducts = syncedStock.products;
+      localBatches = syncedStock.batches;
+      setLocalData(MOCK_CATEGORIES_KEY, localCategories);
+      setLocalData(MOCK_PRODUCTS_KEY, localProducts);
+      setLocalData(MOCK_BATCHES_KEY, localBatches);
       let list = [...localProducts];
       if (params.keyword) {
         const kw = params.keyword.toLowerCase();
         list = list.filter(p => p.productName.toLowerCase().includes(kw) || p.sku.toLowerCase().includes(kw));
       }
       if (params.categoryId) {
-        list = list.filter(p => p.categoryId === Number(params.categoryId));
+        const cid = Number(params.categoryId);
+        list = list.filter(p => Number(p.categoryId) === cid || Number(p.parentCategoryId) === cid);
       }
       if (params.status) {
         list = list.filter(p => p.status === params.status);
@@ -204,50 +468,116 @@ export const warehouseService = {
   },
 
   createProduct: async (productData) => {
+    const resolvedCat = localCategories.find(c => Number(c.categoryId) === Number(productData.categoryId));
+    const resolvedParent = localCategories.find(
+      c => Number(c.categoryId) === Number(resolvedCat?.parentId || productData.parentCategoryId)
+    );
+    const enrichedPayload = {
+      ...productData,
+      categoryId: resolvedCat ? Number(resolvedCat.categoryId) : Number(productData.categoryId),
+      categoryName: resolvedCat ? resolvedCat.categoryName : (productData.categoryName || 'Mỹ phẩm'),
+      parentCategoryId: resolvedParent
+        ? Number(resolvedParent.categoryId)
+        : (resolvedCat?.parentId ? Number(resolvedCat.parentId) : Number(productData.parentCategoryId || productData.categoryId)),
+      parentCategoryName: resolvedParent
+        ? resolvedParent.categoryName
+        : (resolvedCat?.parentName || productData.parentCategoryName || resolvedCat?.categoryName || 'Mỹ phẩm')
+    };
+
     try {
-      const res = await api.post('/products', productData);
+      const res = await api.post('/products', enrichedPayload);
       isBackendLive = true;
-      return res;
+      return {
+        ...res,
+        categoryId: enrichedPayload.categoryId,
+        categoryName: enrichedPayload.categoryName,
+        parentCategoryId: enrichedPayload.parentCategoryId,
+        parentCategoryName: enrichedPayload.parentCategoryName
+      };
     } catch (err) {
       isBackendLive = false;
-      const cat = localCategories.find(c => c.categoryId === Number(productData.categoryId));
+      const prodName = enrichedPayload.productName?.trim();
+
+      const cat = resolvedCat;
+      const catCode = cat?.categoryCode ? cat.categoryCode.replace('DM-', '').trim() : 'GEN';
+      const brandCode = (enrichedPayload.brand || 'BRAND').trim().replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const sku = (enrichedPayload.sku && enrichedPayload.sku.trim())
+        ? enrichedPayload.sku.toUpperCase()
+        : `SKU-${catCode}-${brandCode}-V${localProducts.length + 1}`;
+
       const newProduct = {
         productId: Date.now(),
-        sku: productData.sku.toUpperCase(),
-        productName: productData.productName,
-        categoryId: productData.categoryId,
-        categoryName: cat ? cat.categoryName : 'Khác',
-        unit: productData.unit || 'Chai',
-        importPrice: Number(productData.importPrice) || 0,
-        sellingPrice: Number(productData.sellingPrice) || 0,
-        minStock: Number(productData.minStock) || 10,
-        status: productData.status || 'ACTIVE',
-        stockQuantity: 0, // Cố định bằng 0 khi tạo mới, số lượng chỉ tăng khi lập Phiếu Nhập Kho
-        isLowStock: (productData.status || 'ACTIVE') === 'ACTIVE',
+        sku,
+        productName: prodName,
+        supplierId: enrichedPayload.supplierId ? Number(enrichedPayload.supplierId) : null,
+        supplierName: enrichedPayload.supplierName || '',
+        brand: enrichedPayload.brand ? enrichedPayload.brand.trim() : 'Khác',
+        categoryId: enrichedPayload.categoryId,
+        categoryName: enrichedPayload.categoryName,
+        parentCategoryId: enrichedPayload.parentCategoryId,
+        parentCategoryName: enrichedPayload.parentCategoryName,
+        unit: enrichedPayload.unit || 'Chai',
+        importPrice: Number(enrichedPayload.importPrice) || 0,
+        sellingPrice: Number(enrichedPayload.sellingPrice) || 0,
+        minStock: Number(enrichedPayload.minStock) || 10,
+        status: 'ACTIVE',
+        stockQuantity: 0,
+        isLowStock: true,
+        version: 1
       };
       localProducts.unshift(newProduct);
+      const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
+      localCategories = synced.categories;
+      localProducts = synced.products;
+      setLocalData(MOCK_CATEGORIES_KEY, localCategories);
       setLocalData(MOCK_PRODUCTS_KEY, localProducts);
       return newProduct;
     }
   },
 
   updateProduct: async (id, productData) => {
+    const resolvedCat = localCategories.find(c => Number(c.categoryId) === Number(productData.categoryId));
+    const resolvedParent = localCategories.find(
+      c => Number(c.categoryId) === Number(resolvedCat?.parentId || productData.parentCategoryId)
+    );
+    const enrichedPayload = {
+      ...productData,
+      categoryId: resolvedCat ? Number(resolvedCat.categoryId) : Number(productData.categoryId),
+      categoryName: resolvedCat ? resolvedCat.categoryName : productData.categoryName,
+      parentCategoryId: resolvedParent
+        ? Number(resolvedParent.categoryId)
+        : (resolvedCat?.parentId ? Number(resolvedCat.parentId) : Number(productData.parentCategoryId || productData.categoryId)),
+      parentCategoryName: resolvedParent
+        ? resolvedParent.categoryName
+        : (resolvedCat?.parentName || productData.parentCategoryName || resolvedCat?.categoryName)
+    };
+
     try {
-      const res = await api.put(`/products/${id}`, productData);
+      const res = await api.put(`/products/${id}`, enrichedPayload);
       isBackendLive = true;
-      return res;
+      return {
+        ...res,
+        categoryId: enrichedPayload.categoryId,
+        categoryName: enrichedPayload.categoryName,
+        parentCategoryId: enrichedPayload.parentCategoryId,
+        parentCategoryName: enrichedPayload.parentCategoryName
+      };
     } catch (err) {
       isBackendLive = false;
       const index = localProducts.findIndex(p => p.productId === Number(id));
       if (index !== -1) {
-        const cat = localCategories.find(c => c.categoryId === Number(productData.categoryId));
-        const updatedStatus = productData.status || localProducts[index].status;
         localProducts[index] = {
           ...localProducts[index],
-          ...productData,
-          categoryName: cat ? cat.categoryName : localProducts[index].categoryName,
-          isLowStock: updatedStatus === 'ACTIVE' && (Number(productData.stockQuantity) || 0) <= (Number(productData.minStock) || 10),
+          ...enrichedPayload,
+          brand: enrichedPayload.brand ? enrichedPayload.brand.trim() : localProducts[index].brand,
+          status: 'ACTIVE',
+          isLowStock: (Number(enrichedPayload.stockQuantity) || 0) <= (Number(enrichedPayload.minStock) || 10),
+          version: (localProducts[index].version || 1) + 1
         };
+        const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
+        localCategories = synced.categories;
+        localProducts = synced.products;
+        setLocalData(MOCK_CATEGORIES_KEY, localCategories);
         setLocalData(MOCK_PRODUCTS_KEY, localProducts);
         return localProducts[index];
       }
@@ -273,9 +603,14 @@ export const warehouseService = {
     try {
       const res = await api.get('/categories');
       isBackendLive = true;
-      return { categories: res, isLive: true };
+      const synced = syncCategoriesAndClassifyProducts(res || [], localProducts);
+      localCategories = synced.categories;
+      return { categories: synced.categories, isLive: true };
     } catch (err) {
       isBackendLive = false;
+      const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
+      localCategories = synced.categories;
+      localProducts = synced.products;
       return { categories: localCategories, isLive: false };
     }
   },
@@ -287,11 +622,23 @@ export const warehouseService = {
       return res;
     } catch (err) {
       isBackendLive = false;
+      let code = data.categoryCode ? data.categoryCode.trim().toUpperCase() : '';
+      if (code && !code.startsWith('DM-')) {
+        code = 'DM-' + code;
+      }
+      if (!code) {
+        code = 'DM-' + Date.now().toString().slice(-4);
+      }
+
+      const parent = data.parentId ? localCategories.find(c => c.categoryId === Number(data.parentId)) : null;
+
       const newCat = {
         categoryId: Date.now(),
-        categoryCode: data.categoryCode ? data.categoryCode.trim().toUpperCase() : 'DM-' + Date.now().toString().slice(-4),
+        categoryCode: code,
         categoryName: data.categoryName,
         description: data.description,
+        parentId: parent ? parent.categoryId : null,
+        parentName: parent ? parent.categoryName : null,
         productCount: 0,
       };
       localCategories.push(newCat);
@@ -309,7 +656,20 @@ export const warehouseService = {
       isBackendLive = false;
       const idx = localCategories.findIndex(c => c.categoryId === Number(id));
       if (idx !== -1) {
-        localCategories[idx] = { ...localCategories[idx], ...data };
+        let code = data.categoryCode ? data.categoryCode.trim().toUpperCase() : localCategories[idx].categoryCode;
+        if (code && !code.startsWith('DM-')) {
+          code = 'DM-' + code;
+        }
+
+        const parent = data.parentId ? localCategories.find(c => c.categoryId === Number(data.parentId)) : null;
+
+        localCategories[idx] = {
+          ...localCategories[idx],
+          ...data,
+          categoryCode: code,
+          parentId: parent ? parent.categoryId : null,
+          parentName: parent ? parent.categoryName : null
+        };
         setLocalData(MOCK_CATEGORIES_KEY, localCategories);
         return localCategories[idx];
       }
@@ -332,13 +692,95 @@ export const warehouseService = {
 
   // --- BATCHES & EXPIRY (FEFO) ---
   getBatches: async () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const enrichBatch = (b) => {
+      if (!b.expiryDate) return b;
+      const exp = new Date(b.expiryDate);
+      exp.setHours(0, 0, 0, 0);
+      const diffDays = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+      const status = diffDays < 0 ? 'EXPIRED' : (diffDays <= 90 ? 'EXPIRING_SOON' : 'VALID');
+      return {
+        ...b,
+        daysUntilExpiry: diffDays,
+        expiryStatus: status
+      };
+    };
+
     try {
       const res = await api.get('/batches');
       isBackendLive = true;
-      return { batches: res, isLive: true };
+      const backendList = Array.isArray(res) ? res : (res?.content || []);
+      const seenCodes = new Set(backendList.map(b => (b.batchCode || '').trim().toUpperCase()).filter(Boolean));
+      const merged = [...backendList];
+      (localBatches || []).forEach(lb => {
+        const code = (lb.batchCode || '').trim().toUpperCase();
+        if (code && !seenCodes.has(code)) {
+          seenCodes.add(code);
+          merged.push(lb);
+        }
+      });
+      const savedCodes = getLocalData('mock_cosmetic_used_batch_codes', []);
+      const allUsed = Array.from(new Set([...savedCodes, ...Array.from(seenCodes)]));
+      setLocalData('mock_cosmetic_used_batch_codes', allUsed);
+      const enriched = merged.map(enrichBatch);
+      return { batches: enriched, isLive: true };
     } catch (err) {
       isBackendLive = false;
-      return { batches: localBatches, isLive: false };
+      // Tự động bảo đảm mọi sản phẩm tồn kho đều có ít nhất 2 lô FEFO để xuất và tách dòng tự động
+      let hasNewBatches = false;
+      localProducts.forEach((prod) => {
+        if (!prod || !prod.productId) return;
+        const pQty = Number(prod.stockQuantity) || 0;
+        if (pQty <= 0) return;
+
+        const existingBatches = localBatches.filter((b) => Number(b.productId) === Number(prod.productId));
+        const totalBatchQty = existingBatches.reduce((s, b) => s + (Number(b.quantity) || 0), 0);
+
+        if (existingBatches.length === 0 || totalBatchQty < pQty) {
+          hasNewBatches = true;
+          const neededQty = pQty - totalBatchQty;
+          const cleanSku = (prod.sku || `SP${prod.productId}`).replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
+          const qty1 = Math.max(1, Math.floor(neededQty / 2));
+          const qty2 = neededQty - qty1;
+
+          localBatches.push({
+            batchId: Date.now() + Math.floor(Math.random() * 100000),
+            productId: prod.productId,
+            productName: prod.productName,
+            sku: prod.sku,
+            batchCode: `LOT-${cleanSku}-26A`,
+            manufactureDate: '2024-03-15',
+            expiryDate: '2027-03-15', // HSD thấp hơn
+            quantity: qty1,
+            daysUntilExpiry: 110,
+            expiryStatus: 'VALID'
+          });
+
+          if (qty2 > 0) {
+            localBatches.push({
+              batchId: Date.now() + Math.floor(Math.random() * 100000) + 1,
+              productId: prod.productId,
+              productName: prod.productName,
+              sku: prod.sku,
+              batchCode: `LOT-${cleanSku}-27B`,
+              manufactureDate: '2025-01-10',
+              expiryDate: '2028-06-20', // HSD cao hơn
+              quantity: qty2,
+              daysUntilExpiry: 570,
+              expiryStatus: 'VALID'
+            });
+          }
+        }
+      });
+
+      if (hasNewBatches) {
+        setLocalData(MOCK_BATCHES_KEY, localBatches);
+      }
+
+      const enriched = localBatches.map(enrichBatch);
+      return { batches: enriched, isLive: false };
     }
   },
 
@@ -375,6 +817,57 @@ export const warehouseService = {
   },
 
   // --- IMPORT TICKETS ---
+  getAllUsedBatchCodes: (extraBatches = [], extraTickets = [], extraLines = []) => {
+    const used = new Set();
+    const savedCodes = getLocalData('mock_cosmetic_used_batch_codes', []);
+    (savedCodes || []).forEach(c => {
+      if (c) used.add(String(c).trim().toUpperCase());
+    });
+    (localBatches || []).forEach(b => {
+      if (b?.batchCode) used.add(String(b.batchCode).trim().toUpperCase());
+    });
+    (localImports || []).forEach(t => {
+      (t?.details || []).forEach(d => {
+        if (d?.batchCode) used.add(String(d.batchCode).trim().toUpperCase());
+      });
+    });
+    (extraBatches || []).forEach(b => {
+      if (b?.batchCode) used.add(String(b.batchCode).trim().toUpperCase());
+    });
+    (extraTickets || []).forEach(t => {
+      (t?.details || []).forEach(d => {
+        if (d?.batchCode) used.add(String(d.batchCode).trim().toUpperCase());
+      });
+    });
+    (extraLines || []).forEach(d => {
+      const code = typeof d === 'string' ? d : d?.batchCode;
+      if (code) used.add(String(code).trim().toUpperCase());
+    });
+    return used;
+  },
+
+  generateUniqueBatchCode: (extraBatches = [], extraTickets = [], extraLines = []) => {
+    const used = warehouseService.getAllUsedBatchCodes(extraBatches, extraTickets, extraLines);
+    const year = new Date().getFullYear();
+    const pattern = new RegExp(`^LOT-${year}-(\\d+)$`, 'i');
+    let maxSeq = Number(getLocalData('mock_cosmetic_lot_seq', 0)) || 0;
+    used.forEach(code => {
+      const m = String(code).match(pattern);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (num > maxSeq) maxSeq = num;
+      }
+    });
+    let seq = maxSeq + 1;
+    while (true) {
+      const candidate = `LOT-${year}-${String(seq).padStart(2, '0')}`;
+      if (!used.has(candidate)) {
+        return candidate;
+      }
+      seq++;
+    }
+  },
+
   getImportTickets: async (params = {}) => {
     try {
       const query = new URLSearchParams();
@@ -383,7 +876,15 @@ export const warehouseService = {
       if (params.supplierId) query.set('supplierId', params.supplierId);
       const res = await api.get(`/import-tickets?${query.toString()}`);
       isBackendLive = true;
-      return { tickets: res.content, total: res.totalElements, isLive: true };
+      const backendTickets = res.content || [];
+      const seenIds = new Set(backendTickets.map(t => Number(t.receiptId)));
+      const merged = [...backendTickets];
+      (localImports || []).forEach(lt => {
+        if (!seenIds.has(Number(lt.receiptId))) {
+          merged.push(lt);
+        }
+      });
+      return { tickets: merged, total: merged.length, isLive: true };
     } catch (err) {
       isBackendLive = false;
       return { tickets: localImports, total: localImports.length, isLive: false };
@@ -391,60 +892,179 @@ export const warehouseService = {
   },
 
   createImportTicket: async (ticketData, currentUser) => {
+    if (!ticketData.supplierId) {
+      throw new Error("Vui lòng chọn Nhà cung cấp trước khi lập phiếu nhập kho!");
+    }
+    if (!ticketData.details || ticketData.details.length === 0) {
+      throw new Error("Phiếu nhập kho phải có ít nhất 1 dòng sản phẩm!");
+    }
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const oneYearAgoStr = `${now.getFullYear() - 1}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const seenCodes = new Set();
+
+    for (let i = 0; i < ticketData.details.length; i++) {
+      const d = ticketData.details[i];
+      if (!d.productId) {
+        throw new Error(`Dòng ${i + 1}: Vui lòng chọn Sản phẩm mỹ phẩm!`);
+      }
+      const code = (d.batchCode || '').trim().toUpperCase();
+      if (!code) {
+        throw new Error(`Dòng ${i + 1}: Vui lòng nhập Số lô sản xuất!`);
+      }
+      if (seenCodes.has(code)) {
+        throw new Error(`Dòng ${i + 1}: Số lô "${code}" bị trùng lặp giữa các dòng trong cùng phiếu nhập!`);
+      }
+      const existsInBatches = (localBatches || []).some(b => b.batchCode && b.batchCode.trim().toUpperCase() === code);
+      const existsInImports = (localImports || []).some(t => (t.details || []).some(line => line.batchCode && line.batchCode.trim().toUpperCase() === code));
+      if (existsInBatches || existsInImports) {
+        throw new Error(`Dòng ${i + 1}: Số lô "${code}" đã được sử dụng ở lần nhập kho trước! Số lô phải khác nhau mỗi lần nhập kho.`);
+      }
+      seenCodes.add(code);
+
+      if (!d.manufactureDate) {
+        throw new Error(`Dòng ${i + 1}: Vui lòng nhập đầy đủ Ngày sản xuất (NSX)!`);
+      }
+      if (d.manufactureDate > todayStr) {
+        throw new Error(`Dòng ${i + 1}: Ngày sản xuất (${d.manufactureDate}) không được lớn hơn ngày hiện tại (${todayStr})!`);
+      }
+      if (d.manufactureDate < oneYearAgoStr) {
+        throw new Error(`Dòng ${i + 1}: Ngày sản xuất (${d.manufactureDate}) đã quá 1 năm! Chỉ cho phép nhập sản phẩm có ngày sản xuất trong vòng 1 năm gần đây (từ ${oneYearAgoStr} đến ${todayStr}).`);
+      }
+      if (!d.expiryDate) {
+        throw new Error(`Dòng ${i + 1}: Vui lòng nhập đầy đủ Hạn sử dụng (HSD)!`);
+      }
+      const mfgParts = d.manufactureDate.split('-');
+      const minExpStr = `${parseInt(mfgParts[0], 10) + 3}-${mfgParts[1]}-${mfgParts[2]}`;
+      if (d.expiryDate < minExpStr) {
+        throw new Error(`Dòng ${i + 1}: Hạn sử dụng (${d.expiryDate}) phải tối thiểu 3 năm kể từ Ngày sản xuất (${d.manufactureDate}). Hạn hợp lệ từ ${minExpStr} trở đi!`);
+      }
+      if (!d.quantity || Number(d.quantity) <= 0) {
+        throw new Error(`Dòng ${i + 1}: Vui lòng nhập Số lượng nhập lớn hơn 0!`);
+      }
+      if (d.unitPrice === '' || d.unitPrice === null || d.unitPrice === undefined || Number(d.unitPrice) <= 0) {
+        throw new Error(`Dòng ${i + 1}: Vui lòng nhập Đơn giá nhập lớn hơn 0!`);
+      }
+    }
+
+    const recordUsedBatchCodes = (detailsList) => {
+      const savedCodes = getLocalData('mock_cosmetic_used_batch_codes', []);
+      const nextSet = new Set(savedCodes);
+      const year = new Date().getFullYear();
+      const pattern = new RegExp(`^LOT-${year}-(\\d+)$`, 'i');
+      let maxSeq = Number(getLocalData('mock_cosmetic_lot_seq', 0)) || 0;
+      (detailsList || []).forEach(d => {
+        if (d?.batchCode) {
+          const code = String(d.batchCode).trim().toUpperCase();
+          nextSet.add(code);
+          const m = code.match(pattern);
+          if (m) {
+            const num = parseInt(m[1], 10);
+            if (num > maxSeq) maxSeq = num;
+          }
+        }
+      });
+      setLocalData('mock_cosmetic_used_batch_codes', Array.from(nextSet));
+      setLocalData('mock_cosmetic_lot_seq', maxSeq);
+    };
+
     try {
       const res = await api.post('/import-tickets', ticketData);
       isBackendLive = true;
+      recordUsedBatchCodes(ticketData.details);
       return res;
     } catch (err) {
       isBackendLive = false;
+      recordUsedBatchCodes(ticketData.details);
       const supp = localSuppliers.find(s => s.id === Number(ticketData.supplierId));
       let totalAmount = 0;
       const formattedDetails = ticketData.details.map((d, index) => {
-        const prod = localProducts.find(p => p.productId === Number(d.productId));
-        const sub = (Number(d.quantity) || 0) * (Number(d.unitPrice) || 0);
+        const baseProd = localProducts.find(p => Number(p.productId) === Number(d.productId));
+        const incomingPrice = Number(d.unitPrice) || 0;
+        const incomingQty = Number(d.quantity) || 0;
+        const sub = incomingQty * incomingPrice;
         totalAmount += sub;
 
-        // Auto update product stock
-        if (prod) {
-          prod.stockQuantity = (prod.stockQuantity || 0) + Number(d.quantity);
-        }
+        let targetProd = baseProd;
+        if (baseProd) {
+          const existingPrice = Number(baseProd.importPrice) || 0;
+          const hasExistingBatchesOrStock =
+            (Number(baseProd.stockQuantity) || 0) > 0 ||
+            (localBatches || []).some(b => Number(b.productId) === Number(baseProd.productId));
 
-        // Auto create/link batch
-        if (d.batchCode) {
-          const exp = d.expiryDate ? new Date(d.expiryDate) : new Date();
-          const diffDays = Math.ceil((exp - new Date()) / (1000 * 60 * 60 * 24));
-          const existingBatch = localBatches.find(b => b.productId === Number(d.productId) && b.batchCode === d.batchCode.toUpperCase());
-          if (existingBatch) {
-            existingBatch.quantity = (existingBatch.quantity || 0) + Number(d.quantity);
-            if (!existingBatch.manufactureDate && d.manufactureDate) existingBatch.manufactureDate = d.manufactureDate;
-            if (!existingBatch.expiryDate && d.expiryDate) existingBatch.expiryDate = d.expiryDate;
+          if (existingPrice > 0 && hasExistingBatchesOrStock && existingPrice !== incomingPrice) {
+            // Tìm xem đã có dòng sản phẩm tách riêng nào cùng tên và cùng mức giá vốn mới này chưa
+            const samePriceProd = localProducts.find(
+              p =>
+                (p.productName || '').trim().toLowerCase() === (baseProd.productName || '').trim().toLowerCase() &&
+                Number(p.importPrice) === incomingPrice
+            );
+            if (samePriceProd) {
+              targetProd = samePriceProd;
+              targetProd.stockQuantity = (Number(targetProd.stockQuantity) || 0) + incomingQty;
+              targetProd.isLowStock = targetProd.stockQuantity <= (Number(targetProd.minStock) || 10);
+            } else {
+              // Tách riêng thành 1 dòng sản phẩm mới với giá vốn mới, giữ nguyên dòng sản phẩm và lô cũ với giá cũ
+              const baseSku = (baseProd.sku || 'SKU-SP').replace(/-G\d+$/i, '');
+              let variantSeq = 2;
+              let candidateSku = `${baseSku}-G${variantSeq}`;
+              while (localProducts.some(p => (p.sku || '').toUpperCase() === candidateSku.toUpperCase())) {
+                variantSeq++;
+                candidateSku = `${baseSku}-G${variantSeq}`;
+              }
+              const newSplitProd = {
+                ...baseProd,
+                productId: Date.now() + Math.floor(Math.random() * 100000) + index + 10,
+                sku: candidateSku,
+                importPrice: incomingPrice,
+                stockQuantity: incomingQty,
+                isLowStock: incomingQty <= (Number(baseProd.minStock) || 10),
+                status: 'ACTIVE',
+                version: 1
+              };
+              localProducts.unshift(newSplitProd);
+              targetProd = newSplitProd;
+            }
           } else {
-            localBatches.push({
-              batchId: Date.now() + index,
-              productId: d.productId,
-              productName: prod ? prod.productName : "Sản phẩm",
-              sku: prod ? prod.sku : "SKU",
-              batchCode: d.batchCode.toUpperCase(),
-              manufactureDate: d.manufactureDate || null,
-              expiryDate: d.expiryDate,
-              quantity: Number(d.quantity),
-              daysUntilExpiry: diffDays,
-              expiryStatus: diffDays < 0 ? 'EXPIRED' : (diffDays <= 60 ? 'EXPIRING_SOON' : 'VALID')
-            });
+            // Sản phẩm mới chưa nhập lần nào hoặc nhập cùng mức giá vốn cũ
+            targetProd.stockQuantity = (Number(targetProd.stockQuantity) || 0) + incomingQty;
+            targetProd.importPrice = incomingPrice;
+            targetProd.isLowStock = targetProd.stockQuantity <= (Number(targetProd.minStock) || 10);
           }
         }
 
-        return {
-          id: Date.now() + index,
-          productId: d.productId,
-          productName: prod ? prod.productName : "Sản phẩm mỹ phẩm",
-          sku: prod ? prod.sku : "SKU",
-          unit: prod ? prod.unit : "Hộp",
-          batchCode: d.batchCode || "LOT-DEFAULT",
+        // Create new unique batch gắn với dòng sản phẩm tương ứng (targetProd) và lưu rõ đơn giá nhập của lô
+        const code = d.batchCode.trim().toUpperCase();
+        const exp = d.expiryDate ? new Date(d.expiryDate) : new Date();
+        const diffDays = Math.ceil((exp - new Date()) / (1000 * 60 * 60 * 24));
+        const targetProductId = targetProd ? targetProd.productId : d.productId;
+        localBatches.push({
+          batchId: Date.now() + index,
+          productId: targetProductId,
+          productName: targetProd ? targetProd.productName : "Sản phẩm",
+          sku: targetProd ? targetProd.sku : "SKU",
+          batchCode: code,
           manufactureDate: d.manufactureDate || null,
           expiryDate: d.expiryDate,
-          quantity: Number(d.quantity),
-          unitPrice: Number(d.unitPrice),
+          quantity: incomingQty,
+          unitPrice: incomingPrice,
+          importPrice: incomingPrice,
+          daysUntilExpiry: diffDays,
+          expiryStatus: diffDays < 0 ? 'EXPIRED' : (diffDays <= 60 ? 'EXPIRING_SOON' : 'VALID')
+        });
+
+        return {
+          id: Date.now() + index,
+          productId: targetProductId,
+          productName: targetProd ? targetProd.productName : "Sản phẩm mỹ phẩm",
+          sku: targetProd ? targetProd.sku : "SKU",
+          unit: targetProd ? targetProd.unit : "Hộp",
+          batchCode: code,
+          manufactureDate: d.manufactureDate || null,
+          expiryDate: d.expiryDate,
+          quantity: incomingQty,
+          unitPrice: incomingPrice,
           subtotal: sub,
         };
       });
@@ -558,12 +1178,39 @@ export const warehouseService = {
         }
 
         let needed = reqQty;
-        if (prodBatches.length > 0) {
+        const exportPrice = prod?.importPrice != null ? Number(prod.importPrice) : (Number(d.unitPrice) || 0);
+
+        if (d.batchId) {
+          const selectedBatch = localBatches.find((b) => b.batchId === Number(d.batchId));
+          if (selectedBatch) {
+            const take = Math.min(selectedBatch.quantity, needed);
+            selectedBatch.quantity -= take;
+            const sub = take * exportPrice;
+            totalAmount += sub;
+            totalQuantity += take;
+
+            formattedDetails.push({
+              id: Date.now() + Math.floor(Math.random() * 10000) + formattedDetails.length,
+              productId: d.productId,
+              productName: prod ? prod.productName : "Sản phẩm",
+              sku: prod ? prod.sku : "SKU",
+              unit: prod ? prod.unit : "Hộp",
+              batchId: selectedBatch.batchId,
+              batchCode: selectedBatch.batchCode,
+              manufactureDate: selectedBatch.manufactureDate || 'N/A',
+              expiryDate: selectedBatch.expiryDate || 'N/A',
+              quantity: take,
+              unitPrice: exportPrice,
+              subtotal: sub,
+            });
+            needed -= take;
+          }
+        } else if (prodBatches.length > 0) {
           for (const b of prodBatches) {
             if (needed <= 0) break;
             const take = Math.min(b.quantity, needed);
             b.quantity -= take;
-            const sub = take * Number(d.unitPrice);
+            const sub = take * exportPrice;
             totalAmount += sub;
             totalQuantity += take;
 
@@ -578,7 +1225,7 @@ export const warehouseService = {
               manufactureDate: b.manufactureDate || 'N/A',
               expiryDate: b.expiryDate || 'N/A',
               quantity: take,
-              unitPrice: Number(d.unitPrice),
+              unitPrice: exportPrice,
               subtotal: sub,
             });
 
@@ -586,7 +1233,7 @@ export const warehouseService = {
           }
 
           if (needed > 0) {
-            const sub = needed * Number(d.unitPrice);
+            const sub = needed * exportPrice;
             totalAmount += sub;
             totalQuantity += needed;
             formattedDetails.push({
@@ -600,14 +1247,14 @@ export const warehouseService = {
               manufactureDate: 'N/A',
               expiryDate: 'N/A',
               quantity: needed,
-              unitPrice: Number(d.unitPrice),
+              unitPrice: exportPrice,
               subtotal: sub,
             });
           }
         } else {
           // Chưa có lô phân định, dùng lô được chọn hoặc mặc định của sản phẩm
           const fallbackBatch = localBatches.find(b => b.batchId === Number(d.batchId));
-          const sub = reqQty * Number(d.unitPrice);
+          const sub = reqQty * exportPrice;
           totalAmount += sub;
           totalQuantity += reqQty;
           formattedDetails.push({
@@ -621,13 +1268,15 @@ export const warehouseService = {
             manufactureDate: fallbackBatch?.manufactureDate || 'N/A',
             expiryDate: fallbackBatch?.expiryDate || 'N/A',
             quantity: reqQty,
-            unitPrice: Number(d.unitPrice),
+            unitPrice: exportPrice,
             subtotal: sub,
           });
         }
 
         if (prod) {
-          prod.stockQuantity -= reqQty;
+          prod.stockQuantity = Math.max(0, prod.stockQuantity - reqQty);
+          prod.version = (prod.version || 1) + 1; // Optimistic locking
+          prod.isLowStock = prod.stockQuantity <= (prod.minStock || 10);
         }
       }
 
@@ -724,6 +1373,93 @@ export const warehouseService = {
     }
   },
 
+  // --- BRANDS (QUẢN LÝ THƯƠNG HIỆU - LIÊN KẾT CÔNG TY A -> THƯƠNG HIỆU B) ---
+  getBrands: async () => {
+    try {
+      const res = await api.get('/brands');
+      isBackendLive = true;
+      return { brands: Array.isArray(res) ? res : (res?.content || []), isLive: true };
+    } catch (err) {
+      isBackendLive = false;
+      const enriched = (localBrands || []).map(b => {
+        const pCount = (localProducts || []).filter(p => p.brand && p.brand.toLowerCase() === b.brandName.toLowerCase()).length;
+        return {
+          ...b,
+          productCount: pCount
+        };
+      });
+      return { brands: enriched, total: enriched.length, isLive: false };
+    }
+  },
+
+  createBrand: async (data) => {
+    try {
+      const res = await api.post('/brands', data);
+      isBackendLive = true;
+      return res;
+    } catch (err) {
+      isBackendLive = false;
+      const supplier = (localSuppliers || []).find(s => Number(s.id) === Number(data.supplierId));
+      let code = data.brandCode ? data.brandCode.trim().toUpperCase() : '';
+      if (!code) {
+        const clean = data.brandName.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        code = `TH-${clean || 'BRAND'}`;
+      }
+      const newBrand = {
+        brandId: Date.now(),
+        brandCode: code,
+        brandName: data.brandName.trim(),
+        supplierId: data.supplierId ? Number(data.supplierId) : null,
+        supplierName: supplier ? supplier.name : (data.supplierName || 'Công ty phân phối'),
+        country: data.country ? data.country.trim() : 'Quốc tế',
+        description: data.description ? data.description.trim() : '',
+        status: 'ACTIVE',
+        productCount: 0
+      };
+      localBrands.push(newBrand);
+      setLocalData(MOCK_BRANDS_KEY, localBrands);
+      return newBrand;
+    }
+  },
+
+  updateBrand: async (brandId, data) => {
+    try {
+      const res = await api.put(`/brands/${brandId}`, data);
+      isBackendLive = true;
+      return res;
+    } catch (err) {
+      isBackendLive = false;
+      const idx = localBrands.findIndex(b => b.brandId === Number(brandId));
+      if (idx !== -1) {
+        const supplier = (localSuppliers || []).find(s => Number(s.id) === Number(data.supplierId));
+        localBrands[idx] = {
+          ...localBrands[idx],
+          brandName: data.brandName ? data.brandName.trim() : localBrands[idx].brandName,
+          supplierId: data.supplierId ? Number(data.supplierId) : localBrands[idx].supplierId,
+          supplierName: supplier ? supplier.name : (data.supplierName || localBrands[idx].supplierName),
+          country: data.country ? data.country.trim() : localBrands[idx].country,
+          description: data.description !== undefined ? data.description.trim() : localBrands[idx].description
+        };
+        setLocalData(MOCK_BRANDS_KEY, localBrands);
+        return localBrands[idx];
+      }
+      throw new Error('Không tìm thấy thương hiệu để cập nhật');
+    }
+  },
+
+  deleteBrand: async (brandId) => {
+    try {
+      const res = await api.delete(`/brands/${brandId}`);
+      isBackendLive = true;
+      return res;
+    } catch (err) {
+      isBackendLive = false;
+      localBrands = localBrands.filter(b => b.brandId !== Number(brandId));
+      setLocalData(MOCK_BRANDS_KEY, localBrands);
+      return { success: true };
+    }
+  },
+
   // --- BRANCHES ---
   getBranches: async () => {
     try {
@@ -760,9 +1496,9 @@ export const warehouseService = {
       return res;
     } catch (err) {
       isBackendLive = false;
+      const maxId = localBranches.reduce((max, b) => Math.max(max, Number(b.branchId) || 0), 0);
       const newB = {
-        branchId: Date.now(),
-        branchCode: data.branchCode ? data.branchCode.trim().toUpperCase() : 'CN-' + String(Date.now()).slice(-4),
+        branchId: maxId + 1,
         ...data,
         isActive: true
       };
@@ -774,49 +1510,120 @@ export const warehouseService = {
 
   // --- USERS ---
   getUsers: async () => {
+    const syncStaffCodes = (userList) => {
+      const list = Array.isArray(userList) ? [...userList] : [];
+      const getPrefix = (r) => {
+        const up = (r || 'STAFF').toUpperCase();
+        if (up === 'ADMIN') return 'ADMIN';
+        if (up === 'MANAGER') return 'MGR';
+        return 'STAFF';
+      };
+
+      const used = new Set();
+      list.forEach((u) => {
+        const prefix = getPrefix(u.role);
+        if (prefix === 'ADMIN') {
+          u.staffCode = 'NV-ADMIN-00';
+          used.add('NV-ADMIN-00');
+        } else if (u.staffCode && new RegExp(`^NV-${prefix}-\\d+$`, 'i').test(u.staffCode.trim())) {
+          const code = u.staffCode.trim().toUpperCase();
+          if (!used.has(code)) {
+            u.staffCode = code;
+            used.add(code);
+          } else {
+            u.staffCode = '';
+          }
+        } else {
+          u.staffCode = '';
+        }
+      });
+
+      list.forEach((u) => {
+        if (!u.staffCode) {
+          const prefix = getPrefix(u.role);
+          let seq = 1;
+          while (true) {
+            const candidate = `NV-${prefix}-${String(seq).padStart(2, '0')}`;
+            if (!used.has(candidate)) {
+              u.staffCode = candidate;
+              used.add(candidate);
+              break;
+            }
+            seq++;
+          }
+        }
+      });
+
+      return list;
+    };
+
     try {
       const res = await api.get('/admin/users');
       isBackendLive = true;
-      return { users: res.content, total: res.totalElements, isLive: true };
+      const synced = syncStaffCodes(res.content || []);
+      return { users: synced, total: res.totalElements, isLive: true };
     } catch (err) {
       isBackendLive = false;
+      localUsers = syncStaffCodes(localUsers);
+      setLocalData(MOCK_USERS_KEY, localUsers);
       return { users: localUsers, total: localUsers.length, isLive: false };
     }
   },
 
   createUser: async (userData) => {
+    if (userData.role === 'ADMIN') {
+      throw new Error("Hệ thống chỉ duy trì 1 tài khoản ADMIN duy nhất, chỉ được tạo STAFF hoặc MANAGER!");
+    }
+    const rolePrefix = (userData.role || 'STAFF').toUpperCase() === 'MANAGER' ? 'MGR' : 'STAFF';
+    const nextRoleCode = () => {
+      const pattern = new RegExp(`^NV-${rolePrefix}-(\\d+)$`, 'i');
+      let maxSeq = 0;
+      (localUsers || []).forEach(u => {
+        const m = (u.staffCode || '').trim().match(pattern);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (n > maxSeq) maxSeq = n;
+        }
+      });
+      return `NV-${rolePrefix}-${String(maxSeq + 1).padStart(2, '0')}`;
+    };
+    const syncedCode = (userData.staffCode && new RegExp(`^NV-${rolePrefix}-\\d+$`, 'i').test(userData.staffCode.trim()))
+      ? userData.staffCode.trim().toUpperCase()
+      : nextRoleCode();
+    const payload = { ...userData, staffCode: syncedCode };
+
     try {
-      const res = await api.post('/admin/users', userData);
+      const res = await api.post('/admin/users', payload);
       isBackendLive = true;
       return res;
     } catch (err) {
       isBackendLive = false;
       // Check duplicate username
-      if (localUsers.some(u => u.username.toLowerCase() === userData.username.trim().toLowerCase())) {
-        throw new Error(`Tên đăng nhập '${userData.username}' đã tồn tại trên hệ thống`);
+      if (localUsers.some(u => u.username.toLowerCase() === payload.username.trim().toLowerCase())) {
+        throw new Error(`Tên đăng nhập '${payload.username}' đã tồn tại trên hệ thống`);
       }
-      if (userData.citizenId && localUsers.some(u => u.citizenId && u.citizenId.trim() === userData.citizenId.trim())) {
-        throw new Error(`Số CCCD '${userData.citizenId}' đã được đăng ký bởi nhân sự khác`);
+      if (payload.citizenId && localUsers.some(u => u.citizenId && u.citizenId.trim() === payload.citizenId.trim())) {
+        throw new Error(`Số CCCD '${payload.citizenId}' đã được đăng ký bởi nhân sự khác`);
       }
-      if (userData.phoneNumber && localUsers.some(u => u.phoneNumber && u.phoneNumber.trim() === userData.phoneNumber.trim())) {
-        throw new Error(`Số điện thoại '${userData.phoneNumber}' đã được đăng ký bởi nhân sự khác`);
+      if (payload.phoneNumber && localUsers.some(u => u.phoneNumber && u.phoneNumber.trim() === payload.phoneNumber.trim())) {
+        throw new Error(`Số điện thoại '${payload.phoneNumber}' đã được đăng ký bởi nhân sự khác`);
       }
-      if (userData.email && localUsers.some(u => u.email && u.email.trim().toLowerCase() === userData.email.trim().toLowerCase())) {
-        throw new Error(`Email '${userData.email}' đã được đăng ký bởi nhân sự khác`);
+      if (payload.email && localUsers.some(u => u.email && u.email.trim().toLowerCase() === payload.email.trim().toLowerCase())) {
+        throw new Error(`Email '${payload.email}' đã được đăng ký bởi nhân sự khác`);
       }
 
-      const branch = localBranches.find(b => b.branchId === Number(userData.branchId));
+      const branch = localBranches.find(b => b.branchId === Number(payload.branchId));
       const newUser = {
         userId: Date.now(),
-        username: userData.username.trim(),
-        staffCode: userData.staffCode ? userData.staffCode.trim().toUpperCase() : 'NV' + String(Date.now()).slice(-4),
-        fullName: userData.fullName.trim(),
-        citizenId: userData.citizenId ? userData.citizenId.trim() : "",
-        phoneNumber: userData.phoneNumber ? userData.phoneNumber.trim() : "",
-        email: userData.email ? userData.email.trim() : "",
-        position: userData.position ? userData.position.trim() : "Nhân viên kiểm kho",
-        role: userData.role || "STAFF",
-        branchId: userData.branchId ? Number(userData.branchId) : 1,
+        username: payload.username.trim(),
+        staffCode: syncedCode,
+        fullName: payload.fullName.trim(),
+        citizenId: payload.citizenId ? payload.citizenId.trim() : "",
+        phoneNumber: payload.phoneNumber ? payload.phoneNumber.trim() : "",
+        email: payload.email ? payload.email.trim() : "",
+        position: payload.position ? payload.position.trim() : "Nhân viên kiểm kho",
+        role: payload.role || "STAFF",
+        branchId: payload.branchId ? Number(payload.branchId) : 1,
         branchName: branch ? branch.branchName : "Kho Tổng Hà Nội",
         active: true
       };
@@ -841,6 +1648,9 @@ export const warehouseService = {
   },
 
   changeUserRole: async (userId, newRole) => {
+    if (newRole === 'ADMIN') {
+      throw new Error("Hệ thống chỉ duy trì 1 tài khoản ADMIN duy nhất, không thể gán quyền ADMIN!");
+    }
     try {
       const res = await api.patch(`/admin/users/${userId}/role?role=${newRole}`);
       isBackendLive = true;
@@ -849,7 +1659,24 @@ export const warehouseService = {
       isBackendLive = false;
       const u = localUsers.find(user => user.userId === Number(userId));
       if (u) {
+        if (u.role === 'ADMIN') {
+          throw new Error("Không thể thay đổi quyền hạn của tài khoản Quản trị viên ADMIN!");
+        }
         u.role = newRole;
+        const prefix = newRole === 'MANAGER' ? 'MGR' : 'STAFF';
+        if (!u.staffCode || !new RegExp(`^NV-${prefix}-\\d+$`, 'i').test(u.staffCode.trim())) {
+          const pattern = new RegExp(`^NV-${prefix}-(\\d+)$`, 'i');
+          let maxSeq = 0;
+          localUsers.forEach(item => {
+            if (item.userId === Number(userId)) return;
+            const m = (item.staffCode || '').trim().match(pattern);
+            if (m) {
+              const n = parseInt(m[1], 10);
+              if (n > maxSeq) maxSeq = n;
+            }
+          });
+          u.staffCode = `NV-${prefix}-${String(maxSeq + 1).padStart(2, '0')}`;
+        }
         setLocalData(MOCK_USERS_KEY, localUsers);
         return u;
       }
@@ -866,6 +1693,9 @@ export const warehouseService = {
       isBackendLive = false;
       const idx = localUsers.findIndex(u => u.userId === Number(userId));
       if (idx !== -1) {
+        if (userData.role === 'ADMIN' && localUsers[idx].role !== 'ADMIN') {
+          throw new Error("Không thể gán quyền ADMIN! Chỉ có thể gán STAFF hoặc MANAGER.");
+        }
         if (userData.citizenId && localUsers.some(u => u.userId !== Number(userId) && u.citizenId && u.citizenId.trim() === userData.citizenId.trim())) {
           throw new Error(`Số CCCD '${userData.citizenId}' đã được sử dụng bởi nhân sự khác`);
         }

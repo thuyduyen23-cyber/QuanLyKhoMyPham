@@ -12,6 +12,7 @@ import BatchesView from './views/BatchesView';
 import ImportTicketsView from './views/ImportTicketsView';
 import ExportTicketsView from './views/ExportTicketsView';
 import SuppliersView from './views/SuppliersView';
+import BrandsView from './views/BrandsView';
 import BranchesView from './views/BranchesView';
 import UsersView from './views/UsersView';
 import LoginView from './views/LoginView';
@@ -170,6 +171,7 @@ function MainApp() {
           {currentView === 'exports' && (
             <ExportTicketsView onSelectTicketForPrint={handleOpenPrint} />
           )}
+          {currentView === 'brands' && <BrandsView />}
           {currentView === 'suppliers' && <SuppliersView />}
           {currentView === 'branches' && (
             user?.role === 'ADMIN' ? (

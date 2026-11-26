@@ -18,8 +18,11 @@ public class ProductResponse {
     private Long productId;
     private String sku;
     private String productName;
+    private String brand;
     private Long categoryId;
     private String categoryName;
+    private Long parentCategoryId;
+    private String parentCategoryName;
     private String unit;
     private BigDecimal importPrice;
     private BigDecimal sellingPrice;
@@ -28,4 +31,5 @@ public class ProductResponse {
     private String status;
     private Integer stockQuantity;
     private Boolean isLowStock;
+    private Long version;
 }
