@@ -68,6 +68,28 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
     loadData();
   }, []);
 
+  const isBatchExpired = (b) => {
+    if (!b) return false;
+    if (b.expiryStatus === 'EXPIRED' || (typeof b.daysUntilExpiry === 'number' && b.daysUntilExpiry < 0)) {
+      return true;
+    }
+    if (!b.expiryDate) return false;
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const expStr = String(b.expiryDate).slice(0, 10);
+    return expStr < todayStr;
+  };
+
+  const getValidBatchesForProduct = (prodId, type = exportType, batchList = batches) => {
+    const allProdBatches = (batchList || [])
+      .filter(b => Number(b.productId) === Number(prodId) && (Number(b.quantity) || 0) > 0)
+      .sort((a, b) => String(a.expiryDate || '2099-12-31').localeCompare(String(b.expiryDate || '2099-12-31')));
+    if (type === 'DISPOSAL') {
+      return allProdBatches.filter(b => isBatchExpired(b));
+    }
+    return allProdBatches.filter(b => !isBatchExpired(b));
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
@@ -95,11 +117,10 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
       if (bRes.branches.length > 1) setTargetBranchId(bRes.branches[1].branchId);
       if (loadedProducts.length > 0) {
         const prod = loadedProducts[0];
-        const pBatches = loadedBatches.filter(b => b.productId === prod.productId);
         setDetails([
           {
             productId: prod.productId,
-            batchId: pBatches[0]?.batchId || '',
+            batchId: '',
             quantity: 5,
             unitPrice: prod.importPrice || 0
           }
@@ -114,12 +135,11 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
 
   const addLine = () => {
     const p = products[0];
-    const pBatches = batches.filter(b => b.productId === p?.productId);
     setDetails([
       ...details,
       {
         productId: p ? p.productId : '',
-        batchId: pBatches[0]?.batchId || '',
+        batchId: '',
         quantity: 5,
         unitPrice: p ? (p.importPrice || 0) : 0
       }
@@ -136,10 +156,9 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
     next[index][field] = value;
     if (field === 'productId') {
       const p = products.find(item => item.productId === Number(value));
-      const pBatches = batches.filter(b => b.productId === Number(value));
       if (p) {
         next[index].unitPrice = p.importPrice || 0;
-        next[index].batchId = pBatches[0]?.batchId || '';
+        next[index].batchId = '';
       }
     }
     setDetails(next);
@@ -157,15 +176,9 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
       quantity: selectedBatch.quantity
     };
 
-    // Tìm các lô tiếp theo có tồn kho của sản phẩm này
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const candidateBatches = batches
-      .filter(b => b.productId === Number(currentLine.productId)
-        && b.batchId !== selectedBatch.batchId
-        && (exportType === 'DISPOSAL' ? (b.expiryDate && new Date(b.expiryDate) < today) : (!b.expiryDate || new Date(b.expiryDate) >= today))
-        && (b.quantity || 0) > 0)
-      .sort((a, b) => new Date(a.expiryDate || '2099-12-31') - new Date(b.expiryDate || '2099-12-31'));
+    // Tìm các lô hợp lệ tiếp theo có tồn kho của sản phẩm này
+    const candidateBatches = getValidBatchesForProduct(currentLine.productId, exportType, batches)
+      .filter(b => b.batchId !== selectedBatch.batchId);
 
     const nextBatch = candidateBatches[0];
 
@@ -243,10 +256,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
         return;
       }
 
-      const allProdBatches = batches.filter(b => b.productId === Number(line.productId) && (b.quantity || 0) > 0);
-      const validBatches = exportType === 'DISPOSAL'
-        ? allProdBatches.filter(b => b.expiryDate && new Date(b.expiryDate) < today)
-        : allProdBatches.filter(b => !b.expiryDate || new Date(b.expiryDate) >= today);
+      const validBatches = getValidBatchesForProduct(line.productId, exportType, batches);
 
       if (validBatches.length === 0) {
         setErrorMsg(
@@ -258,15 +268,30 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
         return;
       }
 
+      const totalValidBatchQty = validBatches.reduce((sum, b) => sum + (Number(b.quantity) || 0), 0);
+      if (reqQty > totalValidBatchQty) {
+        setErrorMsg(
+          exportType === 'DISPOSAL'
+            ? `Dòng ${i + 1}: Sản phẩm '${prod?.productName}' chỉ có ${totalValidBatchQty} ${prod?.unit || 'ĐVT'} thuộc lô hết hạn để xuất hủy (yêu cầu: ${reqQty})!`
+            : `Dòng ${i + 1}: Sản phẩm '${prod?.productName}' chỉ có ${totalValidBatchQty} ${prod?.unit || 'ĐVT'} thuộc các lô còn hạn sử dụng để xuất (yêu cầu: ${reqQty}). Các lô hết hạn chỉ được phép Xuất hủy!`
+        );
+        setSaving(false);
+        return;
+      }
+
       if (line.batchId) {
         const selBatch = validBatches.find(b => b.batchId === Number(line.batchId));
         if (!selBatch) {
-          setErrorMsg(`Dòng ${i + 1}: Vui lòng chọn lô hàng hợp lệ cho sản phẩm '${prod?.productName}'!`);
+          setErrorMsg(
+            exportType === 'DISPOSAL'
+              ? `Dòng ${i + 1}: Chỉ được phép chọn lô đã hết hạn khi Xuất hủy!`
+              : `Dòng ${i + 1}: Lô đã chọn đã hết hạn hoặc không hợp lệ! Chỉ được xuất lô hết hạn khi chọn Xuất hủy.`
+          );
           setSaving(false);
           return;
         }
         if (reqQty > Number(selBatch.quantity)) {
-          setErrorMsg(`Dòng ${i + 1}: Số lượng xuất (${reqQty}) vượt quá tồn kho của lô ${selBatch.batchCode} (${selBatch.quantity}). Vui lòng bấm "Tách dòng xuất kho" hoặc giảm số lượng!`);
+          setErrorMsg(`Dòng ${i + 1}: Số lượng xuất (${reqQty}) vượt quá tồn kho của lô ${selBatch.batchCode} (${selBatch.quantity}). Vui lòng bấm "Tách dòng xuất kho" hoặc chọn "Tự động phân bổ FEFO"!`);
           setSaving(false);
           return;
         }
@@ -836,7 +861,11 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
               <label className="block text-xs font-bold text-slate-700 mb-1">Mục đích xuất *</label>
               <CustomSelect
                 value={exportType}
-                onChange={(val) => setExportType(val)}
+                onChange={(val) => {
+                  setExportType(val);
+                  // Reset batchId về Tự động phân bổ cho đúng loại hình xuất (còn hạn vs quá hạn)
+                  setDetails(prev => prev.map(d => ({ ...d, batchId: '' })));
+                }}
                 options={[
                   { value: 'TRANSFER', label: '🔄 Xuất luân chuyển chi nhánh' },
                   { value: 'DISPOSAL', label: '⚠️ Xuất hủy hàng quá hạn / Hỏng' },
@@ -908,19 +937,8 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
             <div className="space-y-3 max-h-[440px] overflow-y-auto pr-1">
               {details.map((line, idx) => {
                 const prod = products.find(p => p.productId === Number(line.productId));
-                const today = new Date();
-                today.setHours(0, 0, 0, 0);
-
-                const allProdBatches = batches.filter(b => b.productId === Number(line.productId) && (b.quantity || 0) > 0);
-
-                let availableBatches;
-                if (exportType === 'DISPOSAL') {
-                  // Xuất hủy: Hiển thị lô đã hết hạn (cho chọn lô hết hạn)
-                  availableBatches = allProdBatches.filter(b => b.expiryDate && new Date(b.expiryDate) < today);
-                } else {
-                  // Xuất luân chuyển / trả hàng: Chỉ hiển thị lô còn hạn
-                  availableBatches = allProdBatches.filter(b => !b.expiryDate || new Date(b.expiryDate) >= today);
-                }
+                const allProdBatches = batches.filter(b => Number(b.productId) === Number(line.productId) && (Number(b.quantity) || 0) > 0);
+                const availableBatches = getValidBatchesForProduct(line.productId, exportType, batches);
 
                 const selectedBatch = availableBatches.find(b => b.batchId === Number(line.batchId));
                 const isBatchOverQty = selectedBatch && Number(line.quantity) > Number(selectedBatch.quantity);

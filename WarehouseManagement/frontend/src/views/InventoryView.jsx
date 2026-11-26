@@ -93,6 +93,31 @@ export default function InventoryView({ onNavigate }) {
     return { key: 'in_stock', label: 'Còn hàng', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
   };
 
+  const isProductInCategory = (p, targetCatId) => {
+    if (!targetCatId) return true;
+    const idNum = Number(targetCatId);
+    if (Number(p.categoryId) === idNum || Number(p.parentCategoryId) === idNum) {
+      return true;
+    }
+    const subCatIds = categories
+      .filter(sc => sc.parentId != null && Number(sc.parentId) === idNum)
+      .map(sc => Number(sc.categoryId));
+    if (subCatIds.includes(Number(p.categoryId))) {
+      return true;
+    }
+    const targetCat = categories.find(c => Number(c.categoryId) === idNum);
+    if (targetCat) {
+      const tName = (targetCat.categoryName || '').trim().toLowerCase();
+      if (
+        (p.categoryName || '').trim().toLowerCase() === tName ||
+        (p.parentCategoryName || '').trim().toLowerCase() === tName
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   // Lọc sản phẩm
   const filteredProducts = products.filter(p => {
     const statusInfo = getStockStatus(p);
@@ -100,11 +125,11 @@ export default function InventoryView({ onNavigate }) {
     if (stockStatusFilter !== 'all' && statusInfo.key !== stockStatusFilter) {
       return false;
     }
-    if (selectedCategory && String(p.categoryId) !== String(selectedCategory)) {
+    if (selectedCategory && !isProductInCategory(p, selectedCategory)) {
       return false;
     }
     if (keyword.trim()) {
-      const q = keyword.toLowerCase();
+      const q = keyword.toLowerCase().trim();
       const matchName = p.productName?.toLowerCase().includes(q);
       const matchSku = p.sku?.toLowerCase().includes(q);
       return matchName || matchSku;
@@ -346,7 +371,14 @@ export default function InventoryView({ onNavigate }) {
 
                         {/* Category */}
                         <td className="py-3.5 px-3 font-medium text-slate-600">
-                          {p.categoryName || 'Mỹ phẩm'}
+                          {p.parentCategoryName && p.parentCategoryName !== p.categoryName ? (
+                            <div className="flex flex-col">
+                              <span className="text-[10px] text-slate-400 font-semibold">{p.parentCategoryName}</span>
+                              <span className="font-bold text-slate-700">{p.categoryName}</span>
+                            </div>
+                          ) : (
+                            <span className="font-bold text-slate-700">{p.categoryName || 'Mỹ phẩm'}</span>
+                          )}
                         </td>
 
                         {/* Unit */}

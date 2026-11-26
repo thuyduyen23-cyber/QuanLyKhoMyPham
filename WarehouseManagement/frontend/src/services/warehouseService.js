@@ -1127,8 +1127,16 @@ export const warehouseService = {
         }
       }
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const isBatchExpired = (b) => {
+        if (!b) return false;
+        if (b.expiryStatus === 'EXPIRED' || (typeof b.daysUntilExpiry === 'number' && b.daysUntilExpiry < 0)) {
+          return true;
+        }
+        if (!b.expiryDate) return false;
+        return String(b.expiryDate).slice(0, 10) < todayStr;
+      };
 
       for (let i = 0; i < ticketData.details.length; i++) {
         const d = ticketData.details[i];
@@ -1141,16 +1149,14 @@ export const warehouseService = {
         // Kiểm tra lô cụ thể nếu người dùng chọn đích danh
         if (d.batchId) {
           const selectedBatch = localBatches.find(b => b.batchId === Number(d.batchId));
-          if (selectedBatch && selectedBatch.expiryDate) {
-            const expDate = new Date(selectedBatch.expiryDate);
-            expDate.setHours(0, 0, 0, 0);
-            const isExpired = expDate < today;
+          if (selectedBatch) {
+            const isExpired = isBatchExpired(selectedBatch);
 
             if (!isDisposal && isExpired) {
-              throw new Error(`Lô '${selectedBatch.batchCode}' của sản phẩm '${prod?.productName}' đã hết hạn vào ngày ${selectedBatch.expiryDate}. Nghiêm cấm xuất bán hàng đã hết hạn sử dụng!`);
+              throw new Error(`Lô '${selectedBatch.batchCode}' của sản phẩm '${prod?.productName}' đã hết hạn vào ngày ${selectedBatch.expiryDate}. Chỉ được xuất lô hết hạn khi chọn Xuất hủy!`);
             }
-            if (isDisposal && !isExpired && (!ticketData.notes || !ticketData.notes.toLowerCase().includes('hỏng'))) {
-              throw new Error(`Lô '${selectedBatch.batchCode}' vẫn còn hạn sử dụng (${selectedBatch.expiryDate}). Xuất hủy chỉ áp dụng cho các lô hàng đã hết hạn hoặc bị hỏng!`);
+            if (isDisposal && !isExpired) {
+              throw new Error(`Lô '${selectedBatch.batchCode}' vẫn còn hạn sử dụng (${selectedBatch.expiryDate}). Xuất hủy chỉ áp dụng cho các lô hàng đã hết hạn!`);
             }
           }
         }
@@ -1158,54 +1164,71 @@ export const warehouseService = {
         // Triển khai nguyên tắc FEFO (First Expired, First Out):
         // Sắp xếp các lô có tồn kho của sản phẩm tăng dần theo HSD
         let allProdBatches = localBatches
-          .filter(b => b.productId === Number(d.productId) && (b.quantity || 0) > 0)
-          .sort((a, b) => new Date(a.expiryDate || '2099-12-31') - new Date(b.expiryDate || '2099-12-31'));
+          .filter(b => Number(b.productId) === Number(d.productId) && (Number(b.quantity) || 0) > 0)
+          .sort((a, b) => String(a.expiryDate || '2099-12-31').localeCompare(String(b.expiryDate || '2099-12-31')));
 
         let prodBatches;
         if (isDisposal) {
-          // Xuất hủy: Lọc các lô đã hết hạn trước
-          prodBatches = allProdBatches.filter(b => b.expiryDate && new Date(b.expiryDate) < today);
+          // Xuất hủy: CHỈ LẤY CÁC LÔ ĐÃ HẾT HẠN!
+          prodBatches = allProdBatches.filter(b => isBatchExpired(b));
           if (prodBatches.length === 0) {
-            prodBatches = allProdBatches; // Nếu không có lô hết hạn thì lấy tất cả (cho phép xuất hủy hàng hỏng)
+            throw new Error(`Sản phẩm '${prod?.productName}' hiện không có lô hàng nào đã hết hạn để xuất hủy!`);
           }
         } else {
-          // Xuất bán / Luân chuyển: CHỈ LẤY CÁC LÔ CÒN HẠN SỬ DỤNG!
-          prodBatches = allProdBatches.filter(b => !b.expiryDate || new Date(b.expiryDate) >= today);
+          // Xuất luân chuyển / Xuất trả NCC: CHỈ LẤY CÁC LÔ CÒN HẠN SỬ DỤNG!
+          prodBatches = allProdBatches.filter(b => !isBatchExpired(b));
 
-          if (prodBatches.length === 0 && allProdBatches.length > 0) {
-            throw new Error(`Sản phẩm '${prod?.productName}' hiện chỉ có các lô đã hết hạn sử dụng. Không thể xuất bán, vui lòng lập phiếu xuất hủy!`);
+          if (prodBatches.length === 0) {
+            throw new Error(`Sản phẩm '${prod?.productName}' hiện không có lô hàng nào còn hạn sử dụng để xuất. Các lô hết hạn chỉ được phép Xuất hủy!`);
           }
+        }
+
+        const totalValidQty = prodBatches.reduce((sum, b) => sum + (Number(b.quantity) || 0), 0);
+        if (reqQty > totalValidQty) {
+          throw new Error(
+            isDisposal
+              ? `Sản phẩm '${prod?.productName}' chỉ có ${totalValidQty} ${prod?.unit || 'ĐVT'} thuộc lô đã hết hạn để xuất hủy (yêu cầu: ${reqQty})!`
+              : `Sản phẩm '${prod?.productName}' chỉ có ${totalValidQty} ${prod?.unit || 'ĐVT'} thuộc các lô còn hạn sử dụng (yêu cầu: ${reqQty}). Không được xuất lô hết hạn khi chuyển kho!`
+          );
         }
 
         let needed = reqQty;
         const exportPrice = prod?.importPrice != null ? Number(prod.importPrice) : (Number(d.unitPrice) || 0);
 
         if (d.batchId) {
-          const selectedBatch = localBatches.find((b) => b.batchId === Number(d.batchId));
-          if (selectedBatch) {
-            const take = Math.min(selectedBatch.quantity, needed);
-            selectedBatch.quantity -= take;
-            const sub = take * exportPrice;
-            totalAmount += sub;
-            totalQuantity += take;
-
-            formattedDetails.push({
-              id: Date.now() + Math.floor(Math.random() * 10000) + formattedDetails.length,
-              productId: d.productId,
-              productName: prod ? prod.productName : "Sản phẩm",
-              sku: prod ? prod.sku : "SKU",
-              unit: prod ? prod.unit : "Hộp",
-              batchId: selectedBatch.batchId,
-              batchCode: selectedBatch.batchCode,
-              manufactureDate: selectedBatch.manufactureDate || 'N/A',
-              expiryDate: selectedBatch.expiryDate || 'N/A',
-              quantity: take,
-              unitPrice: exportPrice,
-              subtotal: sub,
-            });
-            needed -= take;
+          const selectedBatch = prodBatches.find((b) => b.batchId === Number(d.batchId));
+          if (!selectedBatch) {
+            throw new Error(
+              isDisposal
+                ? `Lô đã chọn không phải là lô hết hạn hợp lệ để xuất hủy!`
+                : `Lô đã chọn đã hết hạn hoặc không hợp lệ! Chỉ được xuất lô hết hạn khi chọn Xuất hủy.`
+            );
           }
-        } else if (prodBatches.length > 0) {
+          if (needed > Number(selectedBatch.quantity)) {
+            throw new Error(`Số lượng xuất (${needed}) vượt quá tồn kho của lô '${selectedBatch.batchCode}' (${selectedBatch.quantity})!`);
+          }
+          const take = Math.min(selectedBatch.quantity, needed);
+          selectedBatch.quantity -= take;
+          const sub = take * exportPrice;
+          totalAmount += sub;
+          totalQuantity += take;
+
+          formattedDetails.push({
+            id: Date.now() + Math.floor(Math.random() * 10000) + formattedDetails.length,
+            productId: d.productId,
+            productName: prod ? prod.productName : "Sản phẩm",
+            sku: prod ? prod.sku : "SKU",
+            unit: prod ? prod.unit : "Hộp",
+            batchId: selectedBatch.batchId,
+            batchCode: selectedBatch.batchCode,
+            manufactureDate: selectedBatch.manufactureDate || 'N/A',
+            expiryDate: selectedBatch.expiryDate || 'N/A',
+            quantity: take,
+            unitPrice: exportPrice,
+            subtotal: sub,
+          });
+          needed -= take;
+        } else {
           for (const b of prodBatches) {
             if (needed <= 0) break;
             const take = Math.min(b.quantity, needed);
@@ -1231,46 +1254,6 @@ export const warehouseService = {
 
             needed -= take;
           }
-
-          if (needed > 0) {
-            const sub = needed * exportPrice;
-            totalAmount += sub;
-            totalQuantity += needed;
-            formattedDetails.push({
-              id: Date.now() + Math.floor(Math.random() * 10000) + formattedDetails.length,
-              productId: d.productId,
-              productName: prod ? prod.productName : "Sản phẩm",
-              sku: prod ? prod.sku : "SKU",
-              unit: prod ? prod.unit : "Hộp",
-              batchId: null,
-              batchCode: "LOT-CHUNG",
-              manufactureDate: 'N/A',
-              expiryDate: 'N/A',
-              quantity: needed,
-              unitPrice: exportPrice,
-              subtotal: sub,
-            });
-          }
-        } else {
-          // Chưa có lô phân định, dùng lô được chọn hoặc mặc định của sản phẩm
-          const fallbackBatch = localBatches.find(b => b.batchId === Number(d.batchId));
-          const sub = reqQty * exportPrice;
-          totalAmount += sub;
-          totalQuantity += reqQty;
-          formattedDetails.push({
-            id: Date.now() + Math.floor(Math.random() * 10000) + formattedDetails.length,
-            productId: d.productId,
-            productName: prod ? prod.productName : "Sản phẩm",
-            sku: prod ? prod.sku : "SKU",
-            unit: prod ? prod.unit : "Hộp",
-            batchId: fallbackBatch?.batchId || null,
-            batchCode: fallbackBatch?.batchCode || "LOT-CHUNG",
-            manufactureDate: fallbackBatch?.manufactureDate || 'N/A',
-            expiryDate: fallbackBatch?.expiryDate || 'N/A',
-            quantity: reqQty,
-            unitPrice: exportPrice,
-            subtotal: sub,
-          });
         }
 
         if (prod) {

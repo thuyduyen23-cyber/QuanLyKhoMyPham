@@ -5,8 +5,8 @@ import { ButterflyLogo } from '../components/ButterflyLogo';
 
 export default function LoginView() {
   const { login, loading } = useAuth();
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = async (e) => {
@@ -17,11 +17,6 @@ export default function LoginView() {
     } catch (err) {
       setErrorMsg(err.message || 'Đăng nhập không thành công');
     }
-  };
-
-  const handleQuickFill = (u, p) => {
-    setUsername(u);
-    setPassword(p);
   };
 
   return (
@@ -90,51 +85,6 @@ export default function LoginView() {
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
-
-        {/* Demo Fast Login Buttons */}
-        <div className="pt-4 border-t border-[#E2F5EA] space-y-2.5">
-          <p className="text-[11px] font-bold text-[#036666] uppercase tracking-wider text-center flex items-center justify-center gap-1.5">
-            <span className="text-xs">❀</span>
-            <span>Chọn nhanh tài khoản nhân sự thực nghiệm</span>
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handleQuickFill('admin', 'admin123')}
-              className="py-2 px-2.5 rounded-xl bg-white hover:bg-[#EBF9F1] hover:text-[#036666] border border-[#BDEFD4] text-[11px] font-bold text-[#036666] transition-all text-center shadow-sm"
-              title="Quản trị viên (ADMIN): Admin Hệ Thống"
-            >
-              👑 Admin Hệ Thống
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('tiendat', 'tiendat123')}
-              className="py-2 px-2.5 rounded-xl bg-white hover:bg-[#EBF9F1] text-[#036666] border border-[#BDEFD4] text-[11px] font-bold transition-all text-center truncate shadow-sm"
-              title="Quản lý (MANAGER): Nguyễn Quốc Tiến Đạt (Kho Tổng Hà Nội)"
-            >
-              📋 QL Tiến Đạt
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('thanhthao', 'thanhthao123')}
-              className="py-2 px-2.5 rounded-xl bg-white hover:bg-[#EBF9F1] text-[#036666] border border-[#BDEFD4] text-[11px] font-bold transition-all text-center truncate shadow-sm"
-              title="Nhân viên (STAFF): Nguyễn Thị Thanh Thảo (Kho Tổng Hà Nội)"
-            >
-              📦 NV Thanh Thảo
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('maiphuong', 'maiphuong123')}
-              className="py-2 px-2.5 rounded-xl bg-white hover:bg-[#EBF9F1] text-[#036666] border border-[#BDEFD4] text-[11px] font-bold transition-all text-center truncate shadow-sm"
-              title="Nhân viên (STAFF): Đỗ Nguyễn Mai Phương (Kho TP.HCM)"
-            >
-              📦 NV Mai Phương
-            </button>
-          </div>
-          <p className="text-[10px] text-[#248277]/70 text-center italic">
-            (Mật khẩu: <code>admin123</code>, <code>tiendat123</code>, <code>thanhthao123</code>, <code>maiphuong123</code>)
-          </p>
-        </div>
       </div>
     </div>
   );
