@@ -23,6 +23,8 @@ public class ExportTicketDetailRequest {
 
     private Long batchId;
 
+    private String batchCode;
+
     @NotNull(message = "Số lượng xuất không được để trống")
     @Min(value = 1, message = "Số lượng xuất phải lớn hơn hoặc bằng 1")
     private Integer quantity;

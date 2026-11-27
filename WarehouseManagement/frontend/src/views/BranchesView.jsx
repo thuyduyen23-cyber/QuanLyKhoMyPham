@@ -19,6 +19,29 @@ export default function BranchesView() {
   });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [filterStatus, setFilterStatus] = useState('ACTIVE'); // ACTIVE (ẩn kho ngừng hoạt động), ALL (hiện tất cả), INACTIVE (chỉ kho đã ẩn)
+
+  const handleToggleBranchStatus = async (branch) => {
+    const nextActive = !branch.isActive;
+    try {
+      await warehouseService.updateBranch(branch.branchId, {
+        ...branch,
+        isActive: nextActive
+      });
+      await loadBranches();
+    } catch (err) {
+      alert(err.message || 'Không thể cập nhật trạng thái điểm kho');
+    }
+  };
+
+  const filteredBranches = branches.filter((b) => {
+    const active = b.isActive !== false;
+    if (filterStatus === 'ACTIVE') return active;
+    if (filterStatus === 'INACTIVE') return !active;
+    return true;
+  });
+  const activeBranchCount = branches.filter(b => b.isActive !== false).length;
+  const inactiveBranchCount = branches.filter(b => b.isActive === false).length;
 
   useEffect(() => {
     loadBranches();
@@ -103,6 +126,34 @@ export default function BranchesView() {
       return;
     }
 
+    const cleanName = formData.branchName.trim();
+    const cleanAddr = formData.address.trim();
+    const cleanPhone = formData.phoneNumber.trim();
+    const cleanEmail = formData.email.trim().toLowerCase();
+
+    if (!cleanAddr) {
+      setErrorMsg('Vui lòng nhập địa chỉ kho');
+      return;
+    }
+
+    const excludeId = editingBranch ? Number(editingBranch.branchId) : null;
+    if (branches.some(b => Number(b.branchId) !== excludeId && (b.branchName || '').trim().toLowerCase() === cleanName.toLowerCase())) {
+      setErrorMsg(`Tên điểm kho "${cleanName}" đã tồn tại trên hệ thống!`);
+      return;
+    }
+    if (branches.some(b => Number(b.branchId) !== excludeId && (b.phoneNumber || '').trim() === cleanPhone)) {
+      setErrorMsg(`Số điện thoại "${cleanPhone}" đã được sử dụng bởi điểm kho khác!`);
+      return;
+    }
+    if (branches.some(b => Number(b.branchId) !== excludeId && (b.email || '').trim().toLowerCase() === cleanEmail)) {
+      setErrorMsg(`Email "${cleanEmail}" đã được sử dụng bởi điểm kho khác!`);
+      return;
+    }
+    if (branches.some(b => Number(b.branchId) !== excludeId && (b.address || '').trim().toLowerCase() === cleanAddr.toLowerCase())) {
+      setErrorMsg(`Địa chỉ "${cleanAddr}" đã bị trùng với một điểm kho khác trên hệ thống!`);
+      return;
+    }
+
     setSaving(true);
     setErrorMsg('');
     try {
@@ -140,13 +191,53 @@ export default function BranchesView() {
           </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold shadow-md shadow-[#248277]/20 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Thiết Lập Điểm Kho Mới</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center bg-white border border-slate-200 rounded-xl p-1 text-xs font-bold shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setFilterStatus('ACTIVE')}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                filterStatus === 'ACTIVE'
+                  ? 'bg-[#248277] text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              Đang hoạt động ({activeBranchCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterStatus('ALL')}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                filterStatus === 'ALL'
+                  ? 'bg-[#248277] text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              Tất cả ({branches.length})
+            </button>
+            {inactiveBranchCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilterStatus('INACTIVE')}
+                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  filterStatus === 'INACTIVE'
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Kho đã ẩn / Ngừng ({inactiveBranchCount})
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={openCreateModal}
+            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold shadow-md shadow-[#248277]/20 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Thiết Lập Điểm Kho Mới</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -154,11 +245,19 @@ export default function BranchesView() {
           <div className="col-span-full py-12 text-center text-slate-400">
             Đang tải dữ liệu chi nhánh...
           </div>
+        ) : filteredBranches.length === 0 ? (
+          <div className="col-span-full py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200/80 text-xs">
+            Không có điểm kho nào trong danh sách lọc hiện tại.
+          </div>
         ) : (
-          branches.map((b) => (
+          filteredBranches.map((b) => (
             <div
               key={b.branchId}
-              className="bg-white rounded-2xl border border-forest-100/80 p-5 shadow-sm hover:border-forest-300 hover:shadow-md transition-all flex flex-col justify-between group"
+              className={`bg-white rounded-2xl border p-5 shadow-sm transition-all flex flex-col justify-between group ${
+                b.isActive !== false
+                  ? 'border-forest-100/80 hover:border-forest-300 hover:shadow-md'
+                  : 'border-slate-200 bg-slate-50/70 opacity-85'
+              }`}
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
@@ -167,25 +266,28 @@ export default function BranchesView() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span
-                      className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        b.isActive
+                      className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                        b.isActive !== false
                           ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-100 text-slate-500'
+                          : 'bg-amber-100 text-amber-800 border border-amber-200'
                       }`}
                     >
-                      {b.isActive ? (
+                      {b.isActive !== false ? (
                         <>
                           <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                           Đang hoạt động
                         </>
                       ) : (
-                        'Tạm ngừng'
+                        <>
+                          <XCircle className="w-3 h-3 text-amber-600" />
+                          Đã ngừng / Ẩn kho
+                        </>
                       )}
                     </span>
                     <button
                       onClick={() => openEditModal(b)}
                       title="Chỉnh sửa tên và thông tin kho này"
-                      className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                      className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -218,14 +320,22 @@ export default function BranchesView() {
               <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                 <button
                   onClick={() => openEditModal(b)}
-                  className="text-xs font-semibold text-forest-700 hover:text-forest-950 flex items-center gap-1"
+                  className="text-xs font-semibold text-forest-700 hover:text-forest-950 flex items-center gap-1 cursor-pointer"
                 >
                   <Edit2 className="w-3 h-3" />
-                  <span>Đổi tên kho &amp; thông tin</span>
+                  <span>Đổi tên &amp; thông tin</span>
                 </button>
-                <span className="font-semibold text-emerald-600 flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Online
-                </span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleBranchStatus(b)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                    b.isActive !== false
+                      ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  }`}
+                >
+                  {b.isActive !== false ? 'Ngừng hoạt động / Ẩn' : 'Kích hoạt lại kho'}
+                </button>
               </div>
             </div>
           ))

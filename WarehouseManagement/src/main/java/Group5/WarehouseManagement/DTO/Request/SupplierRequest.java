@@ -31,4 +31,7 @@ public class SupplierRequest {
 
     @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự")
     private String address;
+
+    @Builder.Default
+    private Boolean isActive = true;
 }

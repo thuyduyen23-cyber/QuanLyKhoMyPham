@@ -25,4 +25,10 @@ public interface SupplierRepository extends JpaRepository<Supplier, Long> {
     Page<Supplier> search(@Param("keyword") String keyword, Pageable pageable);
     boolean existsByNameIgnoreCase(String name);
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
+    boolean existsByPhone(String phone);
+    boolean existsByPhoneAndIdNot(String phone, Long id);
+    boolean existsByEmailIgnoreCase(String email);
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
+    boolean existsByAddressIgnoreCase(String address);
+    boolean existsByAddressIgnoreCaseAndIdNot(String address, Long id);
 }

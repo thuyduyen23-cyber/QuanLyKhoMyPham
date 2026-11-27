@@ -106,6 +106,19 @@ public class ICategoryService implements CategoryService {
     public void delete(Long id) {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với id = " + id));
+        if (category.getParent() == null) {
+            throw new BadRequestException("Ngành hàng chính (Cấp 1) không được phép xóa, chỉ được phép chỉnh sửa!");
+        }
+        long count = productRepository.findByCategoryCategoryId(category.getCategoryId()).size();
+        if (category.getSubCategories() != null) {
+            for (Category sub : category.getSubCategories()) {
+                count += productRepository.findByCategoryCategoryId(sub.getCategoryId()).size();
+            }
+        }
+        if (count > 0) {
+            throw new BadRequestException("Danh mục '" + category.getCategoryName() + "' đang có " + count
+                    + " sản phẩm trong kho, chỉ danh mục không có sản phẩm nào mới được phép xóa!");
+        }
         categoryRepository.delete(category);
     }
 

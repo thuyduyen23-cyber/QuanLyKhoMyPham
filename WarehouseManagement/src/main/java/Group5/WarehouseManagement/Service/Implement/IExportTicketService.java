@@ -85,6 +85,7 @@ public class IExportTicketService implements ExportTicketService {
                 .build();
 
         LocalDate today = LocalDate.now();
+        LocalDate expiringSoonCutoff = today.plusDays(90);
         boolean isDisposal = "DISPOSAL".equalsIgnoreCase(exportType);
 
         for (ExportTicketDetailRequest line : request.getDetails()) {
@@ -97,21 +98,31 @@ public class IExportTicketService implements ExportTicketService {
                         + ") không đủ tồn kho để xuất. Tồn hiện tại: " + currentStock + ", yêu cầu: " + line.getQuantity());
             }
 
-            if (line.getBatchId() != null) {
-                Batch selectedBatch = batchRepository.findById(line.getBatchId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lô hàng với id = " + line.getBatchId()));
-
-                boolean isExpired = selectedBatch.getExpiryDate() != null && selectedBatch.getExpiryDate().isBefore(today);
-
-                if (!isDisposal && isExpired) {
-                    throw new BadRequestException("Lô '" + selectedBatch.getBatchCode() + "' của sản phẩm '"
-                            + product.getProductName() + "' đã hết hạn vào ngày " + selectedBatch.getExpiryDate()
-                            + ". Chỉ được xuất lô hết hạn khi chọn Xuất hủy!");
+            if (line.getBatchId() != null || (line.getBatchCode() != null && !line.getBatchCode().isBlank())) {
+                Batch selectedBatch = null;
+                if (line.getBatchId() != null) {
+                    selectedBatch = batchRepository.findById(line.getBatchId()).orElse(null);
                 }
+                if (selectedBatch == null && line.getBatchCode() != null && !line.getBatchCode().isBlank()) {
+                    selectedBatch = batchRepository.findByProductOrderByExpiryDateAsc(product).stream()
+                            .filter(b -> b.getBatchCode() != null && b.getBatchCode().equalsIgnoreCase(line.getBatchCode().trim()))
+                            .findFirst()
+                            .orElse(null);
+                }
+                if (selectedBatch != null) {
+                    boolean isDisposalOnlyBatch = selectedBatch.getExpiryDate() != null
+                            && !selectedBatch.getExpiryDate().isAfter(expiringSoonCutoff);
 
-                if (isDisposal && !isExpired) {
-                    throw new BadRequestException("Lô '" + selectedBatch.getBatchCode() + "' vẫn còn hạn sử dụng ("
-                            + selectedBatch.getExpiryDate() + "). Xuất hủy chỉ áp dụng cho các lô hàng đã hết hạn!");
+                    if (!isDisposal && isDisposalOnlyBatch) {
+                        throw new BadRequestException("Lô '" + selectedBatch.getBatchCode() + "' của sản phẩm '"
+                                + product.getProductName() + "' (HSD: " + selectedBatch.getExpiryDate()
+                                + ") đang cận date hoặc đã hết hạn. Hàng cận date không cho phép xuất kho, chỉ được phép chọn Xuất hủy lô!");
+                    }
+
+                    if (isDisposal && !isDisposalOnlyBatch) {
+                        throw new BadRequestException("Lô '" + selectedBatch.getBatchCode() + "' vẫn còn hạn dài an toàn ("
+                                + selectedBatch.getExpiryDate() + "). Xuất hủy chỉ áp dụng cho các lô hàng cận date hoặc đã hết hạn!");
+                    }
                 }
             }
 
@@ -122,20 +133,20 @@ public class IExportTicketService implements ExportTicketService {
             List<Batch> availableBatches;
             if (isDisposal) {
                 availableBatches = productBatches.stream()
-                        .filter(b -> b.getExpiryDate() != null && b.getExpiryDate().isBefore(today))
+                        .filter(b -> b.getExpiryDate() != null && !b.getExpiryDate().isAfter(expiringSoonCutoff))
                         .collect(Collectors.toList());
                 if (availableBatches.isEmpty()) {
                     throw new BadRequestException("Sản phẩm '" + product.getProductName()
-                            + "' hiện không có lô hàng nào đã hết hạn sử dụng để xuất hủy!");
+                            + "' hiện không có lô hàng nào cận date hoặc đã hết hạn sử dụng để xuất hủy!");
                 }
             } else {
                 availableBatches = productBatches.stream()
-                        .filter(b -> b.getExpiryDate() == null || !b.getExpiryDate().isBefore(today))
+                        .filter(b -> b.getExpiryDate() == null || b.getExpiryDate().isAfter(expiringSoonCutoff))
                         .collect(Collectors.toList());
 
                 if (availableBatches.isEmpty()) {
                     throw new BadRequestException("Sản phẩm '" + product.getProductName()
-                            + "' hiện không có lô hàng nào còn hạn sử dụng để xuất. Các lô hết hạn chỉ được phép Xuất hủy!");
+                            + "' hiện không có lô hàng nào còn hạn an toàn để xuất. Các lô cận date hoặc hết hạn không được xuất kho, chỉ được phép Xuất hủy lô!");
                 }
             }
 
@@ -144,20 +155,26 @@ public class IExportTicketService implements ExportTicketService {
                     .sum();
             if (line.getQuantity() > totalValidBatchQty) {
                 throw new BadRequestException(isDisposal
-                        ? "Sản phẩm '" + product.getProductName() + "' chỉ có " + totalValidBatchQty + " sản phẩm thuộc lô đã hết hạn để xuất hủy!"
-                        : "Sản phẩm '" + product.getProductName() + "' chỉ có " + totalValidBatchQty + " sản phẩm thuộc các lô còn hạn sử dụng. Các lô hết hạn chỉ được phép Xuất hủy!");
+                        ? "Sản phẩm '" + product.getProductName() + "' chỉ có " + totalValidBatchQty + " sản phẩm thuộc lô cận date / hết hạn để xuất hủy!"
+                        : "Sản phẩm '" + product.getProductName() + "' chỉ có " + totalValidBatchQty + " sản phẩm thuộc các lô còn hạn an toàn. Các lô cận date hoặc hết hạn không được xuất kho, chỉ được phép Xuất hủy lô!");
             }
 
             int needed = line.getQuantity();
             BigDecimal exportPrice = product.getImportPrice() != null ? product.getImportPrice() : (line.getUnitPrice() != null ? line.getUnitPrice() : BigDecimal.ZERO);
 
-            if (line.getBatchId() != null) {
-                Batch selectedBatch = availableBatches.stream()
-                        .filter(b -> b.getBatchId().equals(line.getBatchId()))
+            Batch matchedSpecificBatch = null;
+            if (line.getBatchId() != null || (line.getBatchCode() != null && !line.getBatchCode().isBlank())) {
+                matchedSpecificBatch = availableBatches.stream()
+                        .filter(b -> (line.getBatchId() != null && b.getBatchId().equals(line.getBatchId()))
+                                || (line.getBatchCode() != null && b.getBatchCode() != null && b.getBatchCode().equalsIgnoreCase(line.getBatchCode().trim())))
                         .findFirst()
-                        .orElseThrow(() -> new BadRequestException("Lô đã chọn không hợp lệ cho mục đích xuất hiện tại!"));
+                        .orElse(null);
+            }
+
+            if (matchedSpecificBatch != null) {
+                Batch selectedBatch = matchedSpecificBatch;
                 if (needed > (selectedBatch.getQuantity() != null ? selectedBatch.getQuantity() : 0)) {
-                    throw new BadRequestException("Số lượng xuất (" + needed + ") vượt quá tồn kho của lô '" + selectedBatch.getBatchCode() + "' (" + selectedBatch.getQuantity() + ")!");
+                    throw new BadRequestException("Số lượng xuất (" + needed + ") vượt quá tồn kho còn lại của lô '" + selectedBatch.getBatchCode() + "' (" + selectedBatch.getQuantity() + ")!");
                 }
                 int take = Math.min(selectedBatch.getQuantity() != null ? selectedBatch.getQuantity() : 0, needed);
                 selectedBatch.setQuantity(Math.max(0, (selectedBatch.getQuantity() != null ? selectedBatch.getQuantity() : 0) - take));

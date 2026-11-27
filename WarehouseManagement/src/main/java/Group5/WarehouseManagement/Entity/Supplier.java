@@ -41,6 +41,10 @@ public class Supplier {
     @Column(length = 255)
     private String address;
 
+    @Column(name = "is_active")
+    @Builder.Default
+    private Boolean isActive = true;
+
     @OneToMany(mappedBy = "supplier")
     @Builder.Default
     private List<ImportTicket> importTickets = new ArrayList<>();

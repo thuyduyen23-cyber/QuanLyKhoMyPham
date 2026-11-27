@@ -15,6 +15,7 @@ public class SupplierMapper {
                 .phone(blankToNull(req.getPhone()))
                 .email(blankToNull(req.getEmail()))
                 .address(blankToNull(req.getAddress()))
+                .isActive(req.getIsActive() != null ? req.getIsActive() : true)
                 .build();
     }
 
@@ -23,6 +24,9 @@ public class SupplierMapper {
         supplier.setPhone(blankToNull(req.getPhone()));
         supplier.setEmail(blankToNull(req.getEmail()));
         supplier.setAddress(blankToNull(req.getAddress()));
+        if (req.getIsActive() != null) {
+            supplier.setIsActive(req.getIsActive());
+        }
     }
 
     public SupplierResponse toResponse(Supplier supplier) {
@@ -32,6 +36,7 @@ public class SupplierMapper {
                 .phone(supplier.getPhone())
                 .email(supplier.getEmail())
                 .address(supplier.getAddress())
+                .isActive(supplier.getIsActive() != null ? supplier.getIsActive() : true)
                 .build();
     }
 

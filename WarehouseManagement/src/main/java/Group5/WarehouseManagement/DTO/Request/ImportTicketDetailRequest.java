@@ -39,6 +39,7 @@ public class ImportTicketDetailRequest {
 
     @NotNull(message = "Đơn giá nhập không được để trống")
     @DecimalMin(value = "0.0", inclusive = false, message = "Đơn giá nhập phải lớn hơn 0")
+    @jakarta.validation.constraints.DecimalMax(value = "10000000.0", inclusive = true, message = "Đơn giá 1 sản phẩm chỉ giới hạn tối đa 10.000.000 đ (10 triệu đồng)")
     @Digits(integer = 13, fraction = 2, message = "Đơn giá nhập tối đa 13 chữ số nguyên và 2 chữ số thập phân")
     private BigDecimal unitPrice;
 
