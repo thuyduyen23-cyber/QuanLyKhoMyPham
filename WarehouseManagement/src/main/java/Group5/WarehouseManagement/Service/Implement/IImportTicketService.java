@@ -95,6 +95,10 @@ public class IImportTicketService implements ImportTicketService {
             }
 
             BigDecimal incomingPrice = line.getUnitPrice().setScale(2, RoundingMode.HALF_UP);
+            if (incomingPrice.compareTo(new BigDecimal("10000000")) > 0) {
+                throw new BadRequestException(
+                        "Sản phẩm '" + baseProduct.getProductName() + "': Đơn giá 1 sản phẩm chỉ được giới hạn tối đa 10.000.000 đ (10 triệu đồng)!");
+            }
             Product targetProduct = resolveProductByImportPrice(baseProduct, incomingPrice);
 
             Batch batch = resolveBatch(targetProduct, line);

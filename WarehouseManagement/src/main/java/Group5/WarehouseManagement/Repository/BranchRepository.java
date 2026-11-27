@@ -16,6 +16,18 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 
     boolean existsByBranchNameIgnoreCaseAndBranchIdNot(String branchName, Long branchId);
 
+    boolean existsByPhoneNumber(String phoneNumber);
+
+    boolean existsByPhoneNumberAndBranchIdNot(String phoneNumber, Long branchId);
+
+    boolean existsByEmailIgnoreCase(String email);
+
+    boolean existsByEmailIgnoreCaseAndBranchIdNot(String email, Long branchId);
+
+    boolean existsByAddressIgnoreCase(String address);
+
+    boolean existsByAddressIgnoreCaseAndBranchIdNot(String address, Long branchId);
+
     Page<Branch> findByBranchNameContainingIgnoreCase(String keyword, Pageable pageable);
 
     List<Branch> findByIsActiveTrueOrderByBranchNameAsc();

@@ -378,8 +378,8 @@ export default function UsersView() {
     setShowPassword(true);
   };
 
-  // Helper validation chuẩn doanh nghiệp
-  const validateUserForm = (data, isCreate = true) => {
+  // Helper validation chuẩn doanh nghiệp + kiểm tra chống trùng lặp SĐT, Email, CCCD, Username
+  const validateUserForm = (data, isCreate = true, excludeUserId = null) => {
     const cleanName = (data.fullName || '').trim();
     if (!cleanName || cleanName.length < 3 || cleanName.length > 50) {
       return 'Họ và tên nhân sự phải từ 3 đến 50 ký tự';
@@ -395,6 +395,9 @@ export default function UsersView() {
     if (!/^0[0-9]{11}$/.test(cleanCccd)) {
       return 'Số CCCD phải gồm đúng 12 chữ số và bắt đầu bằng số 0 (chuẩn CCCD Việt Nam)';
     }
+    if (users.some(u => Number(u.userId) !== Number(excludeUserId) && (u.citizenId || '').trim() === cleanCccd)) {
+      return `Số CCCD "${cleanCccd}" đã tồn tại và đang thuộc về nhân sự khác trên hệ thống!`;
+    }
 
     const cleanPhone = (data.phoneNumber || '').trim();
     if (!cleanPhone) {
@@ -403,8 +406,11 @@ export default function UsersView() {
     if (!/^0[0-9]{9}$/.test(cleanPhone)) {
       return 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0 (Ví dụ: 0901234567)';
     }
+    if (users.some(u => Number(u.userId) !== Number(excludeUserId) && (u.phoneNumber || '').trim() === cleanPhone)) {
+      return `Số điện thoại "${cleanPhone}" đã tồn tại và đang thuộc về nhân sự khác trên hệ thống!`;
+    }
 
-    const cleanEmail = (data.email || '').trim();
+    const cleanEmail = (data.email || '').trim().toLowerCase();
     if (!cleanEmail) {
       return 'Vui lòng nhập địa chỉ email định danh nhân sự';
     }
@@ -414,6 +420,9 @@ export default function UsersView() {
     if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanEmail)) {
       return 'Email không đúng định dạng chuẩn (Ví dụ: nhanvien@gmail.com hoặc nhanvien@cosmetic.vn)';
     }
+    if (users.some(u => Number(u.userId) !== Number(excludeUserId) && (u.email || '').trim().toLowerCase() === cleanEmail)) {
+      return `Email "${cleanEmail}" đã tồn tại và đang thuộc về nhân sự khác trên hệ thống!`;
+    }
 
     if (isCreate) {
       const cleanUsername = (data.username || '').trim();
@@ -422,6 +431,9 @@ export default function UsersView() {
       }
       if (!/^[a-zA-Z][a-zA-Z0-9._]{3,29}$/.test(cleanUsername)) {
         return 'Tên đăng nhập phải bắt đầu bằng chữ cái, chỉ gồm chữ cái, số, dấu chấm (.) hoặc gạch dưới (_)';
+      }
+      if (users.some(u => (u.username || '').trim().toLowerCase() === cleanUsername.toLowerCase())) {
+        return `Tên đăng nhập "${cleanUsername}" đã tồn tại trên hệ thống!`;
       }
 
       const pass = data.password || '';
@@ -511,7 +523,7 @@ export default function UsersView() {
     e.preventDefault();
     setEditErrorMsg('');
 
-    const error = validateUserForm(editFormData, false);
+    const error = validateUserForm(editFormData, false, editingUser?.userId);
     if (error) {
       setEditErrorMsg(error);
       return;

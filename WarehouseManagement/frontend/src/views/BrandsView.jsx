@@ -73,7 +73,8 @@ export default function BrandsView() {
 
   const openCreateModal = () => {
     setEditingBrand(null);
-    const defaultSupId = suppliers.length > 0 ? String(suppliers[0].id) : '';
+    const activeSups = suppliers.filter(s => s.isActive !== false);
+    const defaultSupId = activeSups.length > 0 ? String(activeSups[0].id) : '';
     setFormData({
       brandName: '',
       supplierId: defaultSupId,
@@ -98,12 +99,22 @@ export default function BrandsView() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.brandName.trim()) {
+    const cleanName = (formData.brandName || '').trim();
+    if (!cleanName) {
       setErrorMsg('Vui lòng nhập tên thương hiệu mỹ phẩm');
       return;
     }
     if (!formData.supplierId) {
       setErrorMsg('Vui lòng chọn Công ty / Nhà cung cấp phân phối (Công ty A)');
+      return;
+    }
+    const isDuplicateBrand = brands.some(
+      (b) =>
+        (!editingBrand || Number(b.brandId) !== Number(editingBrand.brandId)) &&
+        (b.brandName || '').trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (isDuplicateBrand) {
+      setErrorMsg(`Thương hiệu "${cleanName}" đã tồn tại trên hệ thống! Không được phép tạo thương hiệu trùng với thương hiệu cũ.`);
       return;
     }
 

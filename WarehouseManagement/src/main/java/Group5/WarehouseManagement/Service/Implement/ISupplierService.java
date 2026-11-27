@@ -60,6 +60,15 @@ public class ISupplierService implements SupplierService {
         if (supplierRepository.existsByNameIgnoreCase(name)) {
             throw new DuplicateResourceException("Nhà cung cấp '" + name + "' đã tồn tại");
         }
+        if (request.getPhone() != null && !request.getPhone().isBlank() && supplierRepository.existsByPhone(request.getPhone().trim())) {
+            throw new DuplicateResourceException("Số điện thoại '" + request.getPhone().trim() + "' đã được sử dụng bởi nhà cung cấp khác");
+        }
+        if (request.getEmail() != null && !request.getEmail().isBlank() && supplierRepository.existsByEmailIgnoreCase(request.getEmail().trim())) {
+            throw new DuplicateResourceException("Email '" + request.getEmail().trim() + "' đã được sử dụng bởi nhà cung cấp khác");
+        }
+        if (request.getAddress() != null && !request.getAddress().isBlank() && supplierRepository.existsByAddressIgnoreCase(request.getAddress().trim())) {
+            throw new DuplicateResourceException("Địa chỉ '" + request.getAddress().trim() + "' đã bị trùng với nhà cung cấp khác");
+        }
         Supplier saved = supplierRepository.save(supplierMapper.toEntity(request));
         return supplierMapper.toResponse(saved);
     }
@@ -72,6 +81,15 @@ public class ISupplierService implements SupplierService {
         if (supplierRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
             throw new DuplicateResourceException("Nhà cung cấp '" + name + "' đã tồn tại");
         }
+        if (request.getPhone() != null && !request.getPhone().isBlank() && supplierRepository.existsByPhoneAndIdNot(request.getPhone().trim(), id)) {
+            throw new DuplicateResourceException("Số điện thoại '" + request.getPhone().trim() + "' đã được sử dụng bởi nhà cung cấp khác");
+        }
+        if (request.getEmail() != null && !request.getEmail().isBlank() && supplierRepository.existsByEmailIgnoreCaseAndIdNot(request.getEmail().trim(), id)) {
+            throw new DuplicateResourceException("Email '" + request.getEmail().trim() + "' đã được sử dụng bởi nhà cung cấp khác");
+        }
+        if (request.getAddress() != null && !request.getAddress().isBlank() && supplierRepository.existsByAddressIgnoreCaseAndIdNot(request.getAddress().trim(), id)) {
+            throw new DuplicateResourceException("Địa chỉ '" + request.getAddress().trim() + "' đã bị trùng với nhà cung cấp khác");
+        }
         supplierMapper.updateEntity(supplier, request);
         return supplierMapper.toResponse(supplierRepository.save(supplier));
     }
@@ -80,11 +98,9 @@ public class ISupplierService implements SupplierService {
     @Transactional
     public void delete(Long id) {
         Supplier supplier = findOrThrow(id);
-        if (importTicketRepository.existsBySupplierId(id)) {
-            throw new BadRequestException(
-                    "Không thể xóa nhà cung cấp '" + supplier.getName() + "' vì đã có phiếu nhập kho");
-        }
-        supplierRepository.delete(supplier);
+        boolean currentActive = supplier.getIsActive() == null || supplier.getIsActive();
+        supplier.setIsActive(!currentActive);
+        supplierRepository.save(supplier);
     }
 
     private Supplier findOrThrow(Long id) {

@@ -109,7 +109,7 @@ function syncCategoriesAndClassifyProducts(catList, prodList) {
 
   // 2. Tự động phân nhóm toàn bộ các sản phẩm có sẵn trong kho vào đúng danh mục nhỏ
   products.forEach((p) => {
-    p.status = 'ACTIVE';
+    if (!p.status) p.status = 'ACTIVE';
     const text = norm(`${p.productName || ''} ${p.sku || ''}`);
 
     // Bổ sung brand nếu sản phẩm cũ chưa có brand
@@ -204,11 +204,19 @@ function syncProductStocksWithBatches(prodList, batchList) {
   const products = Array.isArray(prodList) ? prodList : [];
   const batches = Array.isArray(batchList) ? batchList : [];
 
-  // Đảm bảo các lô mẫu trong initialBatches có mặt đầy đủ nếu sản phẩm tương ứng chưa có lô
+  // Đảm bảo các lô mẫu trong initialBatches có mặt đầy đủ; tự động khôi phục các lô bị trừ về 0 do lỗi xuất kho chưa tạo phiếu trước đó
   initialBatches.forEach((ib) => {
-    const hasBatch = batches.some(b => Number(b.batchId) === Number(ib.batchId) || (b.batchCode && b.batchCode === ib.batchCode));
-    if (!hasBatch) {
+    const existing = batches.find(b => Number(b.batchId) === Number(ib.batchId) || (b.batchCode && b.batchCode === ib.batchCode));
+    if (!existing) {
       batches.push({ ...ib });
+    } else if (Number(existing.quantity) === 0 && Number(ib.quantity) > 0) {
+      // Nếu lô mẫu bị về 0 mà không nằm trong bất kỳ phiếu xuất đã lưu nào thì khôi phục số lượng gốc
+      const wasExported = (getLocalData(MOCK_EXPORTS_KEY, initialExportTickets) || []).some(
+        t => (t.details || []).some(d => d.batchCode === ib.batchCode || Number(d.batchId) === Number(ib.batchId))
+      );
+      if (!wasExported) {
+        existing.quantity = ib.quantity;
+      }
     }
   });
 
@@ -581,8 +589,8 @@ export const warehouseService = {
           ...localProducts[index],
           ...enrichedPayload,
           brand: enrichedPayload.brand ? enrichedPayload.brand.trim() : localProducts[index].brand,
-          status: 'ACTIVE',
-          isLowStock: (Number(enrichedPayload.stockQuantity) || 0) <= (Number(enrichedPayload.minStock) || 10),
+          status: enrichedPayload.status || localProducts[index].status || 'ACTIVE',
+          isLowStock: (enrichedPayload.status || localProducts[index].status || 'ACTIVE') === 'ACTIVE' && (Number(enrichedPayload.stockQuantity) || 0) <= (Number(enrichedPayload.minStock) || 10),
           version: (localProducts[index].version || 1) + 1
         };
         const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
@@ -603,8 +611,12 @@ export const warehouseService = {
       return true;
     } catch (err) {
       isBackendLive = false;
-      localProducts = localProducts.filter(p => p.productId !== Number(id));
-      setLocalData(MOCK_PRODUCTS_KEY, localProducts);
+      const idx = localProducts.findIndex(p => p.productId === Number(id));
+      if (idx !== -1) {
+        localProducts[idx].status = 'INACTIVE';
+        localProducts[idx].isLowStock = false;
+        setLocalData(MOCK_PRODUCTS_KEY, localProducts);
+      }
       return true;
     }
   },
@@ -689,11 +701,28 @@ export const warehouseService = {
   },
 
   deleteCategory: async (id) => {
+    const cat = localCategories.find(c => Number(c.categoryId) === Number(id));
+    if (cat && !cat.parentId) {
+      throw new Error("Ngành hàng chính (Cấp 1) không được phép xóa, chỉ được phép chỉnh sửa!");
+    }
+    const subIds = localCategories
+      .filter(c => Number(c.parentId) === Number(id))
+      .map(c => Number(c.categoryId));
+    const productCount = localProducts.filter(
+      p => Number(p.categoryId) === Number(id) || Number(p.parentCategoryId) === Number(id) || subIds.includes(Number(p.categoryId))
+    ).length;
+    if (productCount > 0) {
+      throw new Error(`Danh mục '${cat?.categoryName || id}' đang có ${productCount} sản phẩm trong kho, chỉ danh mục trống (0 sản phẩm) mới được xóa!`);
+    }
+
     try {
       await api.del(`/categories/${id}`);
       isBackendLive = true;
       return true;
     } catch (err) {
+      if (err.status === 400 || err.status === 403 || err.status === 409) {
+        throw new Error(err.message);
+      }
       isBackendLive = false;
       localCategories = localCategories.filter(c => c.categoryId !== Number(id));
       setLocalData(MOCK_CATEGORIES_KEY, localCategories);
@@ -957,6 +986,9 @@ export const warehouseService = {
       if (d.unitPrice === '' || d.unitPrice === null || d.unitPrice === undefined || Number(d.unitPrice) <= 0) {
         throw new Error(`Dòng ${i + 1}: Vui lòng nhập Đơn giá nhập lớn hơn 0!`);
       }
+      if (Number(d.unitPrice) > 10000000) {
+        throw new Error(`Dòng ${i + 1}: Đơn giá 1 sản phẩm chỉ được giới hạn tối đa 10.000.000 đ (10 triệu đồng)!`);
+      }
     }
 
     const recordUsedBatchCodes = (detailsList) => {
@@ -1106,22 +1138,58 @@ export const warehouseService = {
   // --- EXPORT TICKETS ---
   getExportTickets: async (params = {}) => {
     try {
+      const enrichTicketBatchDates = (ticketList) => {
+        return (ticketList || []).map(t => ({
+          ...t,
+          details: (t.details || []).map(d => {
+            const matchedBatch = (localBatches || []).find(
+              b =>
+                (d.batchCode && b.batchCode && b.batchCode.trim().toUpperCase() === d.batchCode.trim().toUpperCase()) ||
+                (d.batchId && String(b.batchId) === String(d.batchId))
+            );
+            return {
+              ...d,
+              batchCode: matchedBatch ? matchedBatch.batchCode : d.batchCode,
+              manufactureDate: matchedBatch?.manufactureDate || d.manufactureDate || 'N/A',
+              expiryDate: matchedBatch?.expiryDate || d.expiryDate || 'N/A'
+            };
+          })
+        }));
+      };
+
       const res = await api.get('/export-tickets');
       isBackendLive = true;
-      return { tickets: res.content, total: res.totalElements, isLive: true };
+      return { tickets: enrichTicketBatchDates(res.content), total: res.totalElements, isLive: true };
     } catch (err) {
       isBackendLive = false;
-      return { tickets: localExports, total: localExports.length, isLive: false };
+      const enrichedLocal = (localExports || []).map(t => ({
+        ...t,
+        details: (t.details || []).map(d => {
+          const matchedBatch = (localBatches || []).find(
+            b =>
+              (d.batchCode && b.batchCode && b.batchCode.trim().toUpperCase() === d.batchCode.trim().toUpperCase()) ||
+              (d.batchId && String(b.batchId) === String(d.batchId))
+          );
+          return {
+            ...d,
+            batchCode: matchedBatch ? matchedBatch.batchCode : d.batchCode,
+            manufactureDate: matchedBatch?.manufactureDate || d.manufactureDate || 'N/A',
+            expiryDate: matchedBatch?.expiryDate || d.expiryDate || 'N/A'
+          };
+        })
+      }));
+      return { tickets: enrichedLocal, total: enrichedLocal.length, isLive: false };
     }
   },
 
   createExportTicket: async (ticketData, currentUser) => {
-    try {
-      const res = await api.post('/export-tickets', ticketData);
-      isBackendLive = true;
-      return res;
-    } catch (err) {
-      isBackendLive = false;
+    const syncLocalExportAllocation = () => {
+      // QUAN TRỌNG: Deep clone danh sách sản phẩm và lô hàng trước khi kiểm tra & phân bổ.
+      // Nếu bất kỳ dòng nào trong phiếu xuất bị lỗi (ví dụ dòng 2 vượt tồn kho),
+      // toàn bộ dữ liệu gốc localProducts và localBatches tuyệt đối không bị trừ!
+      const clonedProducts = JSON.parse(JSON.stringify(localProducts || []));
+      const clonedBatches = JSON.parse(JSON.stringify(localBatches || []));
+
       let totalAmount = 0;
       let totalQuantity = 0;
       const formattedDetails = [];
@@ -1138,59 +1206,45 @@ export const warehouseService = {
         }
       }
 
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const isBatchExpired = (b) => {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const getDaysUntilExp = (b) => {
+        if (!b) return 9999;
+        if (!b.expiryDate) return typeof b.daysUntilExpiry === 'number' ? b.daysUntilExpiry : 9999;
+        const exp = new Date(String(b.expiryDate).slice(0, 10));
+        exp.setHours(0, 0, 0, 0);
+        return Math.round((exp - today) / (1000 * 60 * 60 * 24));
+      };
+      const isBatchDisposalOnly = (b) => {
         if (!b) return false;
-        if (b.expiryStatus === 'EXPIRED' || (typeof b.daysUntilExpiry === 'number' && b.daysUntilExpiry < 0)) {
-          return true;
-        }
-        if (!b.expiryDate) return false;
-        return String(b.expiryDate).slice(0, 10) < todayStr;
+        if (b.expiryStatus === 'EXPIRED' || b.expiryStatus === 'EXPIRING_SOON') return true;
+        return getDaysUntilExp(b) <= 90;
       };
 
       for (let i = 0; i < ticketData.details.length; i++) {
         const d = ticketData.details[i];
-        const prod = localProducts.find(p => p.productId === Number(d.productId));
+        const prod = clonedProducts.find(p => Number(p.productId) === Number(d.productId));
         const reqQty = Number(d.quantity) || 0;
         if (prod && prod.stockQuantity < reqQty) {
-          throw new Error(`Sản phẩm '${prod.productName}' không đủ tồn kho (Còn: ${prod.stockQuantity}, yêu cầu: ${reqQty})`);
-        }
-
-        // Kiểm tra lô cụ thể nếu người dùng chọn đích danh
-        if (d.batchId) {
-          const selectedBatch = localBatches.find(b => b.batchId === Number(d.batchId));
-          if (selectedBatch) {
-            const isExpired = isBatchExpired(selectedBatch);
-
-            if (!isDisposal && isExpired) {
-              throw new Error(`Lô '${selectedBatch.batchCode}' của sản phẩm '${prod?.productName}' đã hết hạn vào ngày ${selectedBatch.expiryDate}. Chỉ được xuất lô hết hạn khi chọn Xuất hủy!`);
-            }
-            if (isDisposal && !isExpired) {
-              throw new Error(`Lô '${selectedBatch.batchCode}' vẫn còn hạn sử dụng (${selectedBatch.expiryDate}). Xuất hủy chỉ áp dụng cho các lô hàng đã hết hạn!`);
-            }
-          }
+          throw new Error(`Dòng ${i + 1}: Sản phẩm '${prod.productName}' không đủ tồn kho (Còn: ${prod.stockQuantity}, yêu cầu: ${reqQty})`);
         }
 
         // Triển khai nguyên tắc FEFO (First Expired, First Out):
-        // Sắp xếp các lô có tồn kho của sản phẩm tăng dần theo HSD
-        let allProdBatches = localBatches
+        // Sắp xếp các lô có tồn kho > 0 của sản phẩm tăng dần theo HSD
+        const allProdBatches = clonedBatches
           .filter(b => Number(b.productId) === Number(d.productId) && (Number(b.quantity) || 0) > 0)
           .sort((a, b) => String(a.expiryDate || '2099-12-31').localeCompare(String(b.expiryDate || '2099-12-31')));
 
         let prodBatches;
         if (isDisposal) {
-          // Xuất hủy: CHỈ LẤY CÁC LÔ ĐÃ HẾT HẠN!
-          prodBatches = allProdBatches.filter(b => isBatchExpired(b));
+          prodBatches = allProdBatches.filter(b => isBatchDisposalOnly(b));
           if (prodBatches.length === 0) {
-            throw new Error(`Sản phẩm '${prod?.productName}' hiện không có lô hàng nào đã hết hạn để xuất hủy!`);
+            throw new Error(`Dòng ${i + 1}: Sản phẩm '${prod?.productName}' hiện không có lô hàng nào cận date hoặc đã quá hạn để xuất hủy!`);
           }
         } else {
-          // Xuất luân chuyển / Xuất trả NCC: CHỈ LẤY CÁC LÔ CÒN HẠN SỬ DỤNG!
-          prodBatches = allProdBatches.filter(b => !isBatchExpired(b));
-
+          prodBatches = allProdBatches.filter(b => !isBatchDisposalOnly(b));
           if (prodBatches.length === 0) {
-            throw new Error(`Sản phẩm '${prod?.productName}' hiện không có lô hàng nào còn hạn sử dụng để xuất. Các lô hết hạn chỉ được phép Xuất hủy!`);
+            throw new Error(`Dòng ${i + 1}: Sản phẩm '${prod?.productName}' hiện không có lô hàng nào còn hạn an toàn để xuất (lô cận date không cho xuất kho, chỉ cho hủy lô)!`);
           }
         }
 
@@ -1198,28 +1252,45 @@ export const warehouseService = {
         if (reqQty > totalValidQty) {
           throw new Error(
             isDisposal
-              ? `Sản phẩm '${prod?.productName}' chỉ có ${totalValidQty} ${prod?.unit || 'ĐVT'} thuộc lô đã hết hạn để xuất hủy (yêu cầu: ${reqQty})!`
-              : `Sản phẩm '${prod?.productName}' chỉ có ${totalValidQty} ${prod?.unit || 'ĐVT'} thuộc các lô còn hạn sử dụng (yêu cầu: ${reqQty}). Không được xuất lô hết hạn khi chuyển kho!`
+              ? `Dòng ${i + 1}: Sản phẩm '${prod?.productName}' chỉ còn ${totalValidQty} ${prod?.unit || 'ĐVT'} thuộc lô cận date / quá hạn để xuất hủy (yêu cầu: ${reqQty})!`
+              : `Dòng ${i + 1}: Sản phẩm '${prod?.productName}' chỉ còn ${totalValidQty} ${prod?.unit || 'ĐVT'} thuộc các lô còn hạn an toàn (yêu cầu: ${reqQty}). Lô cận date hoặc quá hạn không được xuất kho, chỉ được phép hủy lô!`
           );
         }
 
         let needed = reqQty;
         const exportPrice = prod?.importPrice != null ? Number(prod.importPrice) : (Number(d.unitPrice) || 0);
 
-        if (d.batchId) {
-          const selectedBatch = prodBatches.find((b) => b.batchId === Number(d.batchId));
-          if (!selectedBatch) {
-            throw new Error(
-              isDisposal
-                ? `Lô đã chọn không phải là lô hết hạn hợp lệ để xuất hủy!`
-                : `Lô đã chọn đã hết hạn hoặc không hợp lệ! Chỉ được xuất lô hết hạn khi chọn Xuất hủy.`
-            );
+        if (d.batchId || d.batchCode) {
+          // Tìm lô theo cả batchId hoặc batchCode
+          const anyMatchedBatch = clonedBatches.find(
+            b =>
+              Number(b.productId) === Number(d.productId) &&
+              ((d.batchId && String(b.batchId) === String(d.batchId)) ||
+               (d.batchCode && b.batchCode && b.batchCode.trim().toUpperCase() === d.batchCode.trim().toUpperCase()))
+          );
+
+          if (!anyMatchedBatch) {
+            throw new Error(`Dòng ${i + 1}: Không tìm thấy lô hàng đã chọn của sản phẩm '${prod?.productName}'!`);
           }
-          if (needed > Number(selectedBatch.quantity)) {
-            throw new Error(`Số lượng xuất (${needed}) vượt quá tồn kho của lô '${selectedBatch.batchCode}' (${selectedBatch.quantity})!`);
+
+          const disposalOnly = isBatchDisposalOnly(anyMatchedBatch);
+          if (!isDisposal && disposalOnly) {
+            throw new Error(`Dòng ${i + 1}: Lô '${anyMatchedBatch.batchCode}' (HSD: ${anyMatchedBatch.expiryDate}) là lô cận date hoặc đã hết hạn. Hàng cận date không cho phép xuất kho, chỉ cho phép Xuất hủy lô!`);
           }
-          const take = Math.min(selectedBatch.quantity, needed);
-          selectedBatch.quantity -= take;
+          if (isDisposal && !disposalOnly) {
+            throw new Error(`Dòng ${i + 1}: Lô '${anyMatchedBatch.batchCode}' vẫn còn hạn dài an toàn (${anyMatchedBatch.expiryDate}). Xuất hủy chỉ áp dụng cho lô cận date hoặc quá hạn!`);
+          }
+
+          const currentBatchAvail = Number(anyMatchedBatch.quantity) || 0;
+          if (currentBatchAvail <= 0) {
+            throw new Error(`Dòng ${i + 1}: Lô '${anyMatchedBatch.batchCode}' đã được phân bổ hết tồn kho ở dòng trên! Vui lòng chọn lô khác hoặc chọn "Tự động phân bổ FEFO".`);
+          }
+          if (needed > currentBatchAvail) {
+            throw new Error(`Dòng ${i + 1}: Số lượng yêu cầu xuất (${needed}) vượt quá tồn kho còn lại của lô '${anyMatchedBatch.batchCode}' (chỉ còn ${currentBatchAvail} ${prod?.unit || 'ĐVT'})!`);
+          }
+
+          const take = Math.min(currentBatchAvail, needed);
+          anyMatchedBatch.quantity -= take;
           const sub = take * exportPrice;
           totalAmount += sub;
           totalQuantity += take;
@@ -1230,10 +1301,10 @@ export const warehouseService = {
             productName: prod ? prod.productName : "Sản phẩm",
             sku: prod ? prod.sku : "SKU",
             unit: prod ? prod.unit : "Hộp",
-            batchId: selectedBatch.batchId,
-            batchCode: selectedBatch.batchCode,
-            manufactureDate: selectedBatch.manufactureDate || 'N/A',
-            expiryDate: selectedBatch.expiryDate || 'N/A',
+            batchId: anyMatchedBatch.batchId,
+            batchCode: anyMatchedBatch.batchCode,
+            manufactureDate: anyMatchedBatch.manufactureDate || 'N/A',
+            expiryDate: anyMatchedBatch.expiryDate || 'N/A',
             quantity: take,
             unitPrice: exportPrice,
             subtotal: sub,
@@ -1242,6 +1313,7 @@ export const warehouseService = {
         } else {
           for (const b of prodBatches) {
             if (needed <= 0) break;
+            if ((Number(b.quantity) || 0) <= 0) continue;
             const take = Math.min(b.quantity, needed);
             b.quantity -= take;
             const sub = take * exportPrice;
@@ -1269,10 +1341,14 @@ export const warehouseService = {
 
         if (prod) {
           prod.stockQuantity = Math.max(0, prod.stockQuantity - reqQty);
-          prod.version = (prod.version || 1) + 1; // Optimistic locking
+          prod.version = (prod.version || 1) + 1;
           prod.isLowStock = prod.stockQuantity <= (prod.minStock || 10);
         }
       }
+
+      // Chỉ khi TẤT CẢ các dòng đều hợp lệ thì mới chính thức ghi nhận trừ tồn kho vào localProducts và localBatches!
+      localProducts = clonedProducts;
+      localBatches = clonedBatches;
 
       const branch = localBranches.find(b => b.branchId === Number(ticketData.branchId));
       const targetBranch = ticketData.targetBranchId ? localBranches.find(b => b.branchId === Number(ticketData.targetBranchId)) : null;
@@ -1286,7 +1362,7 @@ export const warehouseService = {
         branchName: branch ? branch.branchName : "Kho Tổng Hà Nội",
         targetBranchId: targetBranch?.branchId || null,
         targetBranchName: targetBranch?.branchName || null,
-        exportType: ticketData.exportType || "SALE",
+        exportType: ticketData.exportType || "TRANSFER",
         status: "COMPLETED",
         notes: ticketData.notes || "",
         totalAmount,
@@ -1299,6 +1375,24 @@ export const warehouseService = {
       setLocalData(MOCK_PRODUCTS_KEY, localProducts);
       setLocalData(MOCK_BATCHES_KEY, localBatches);
       return newTicket;
+    };
+
+    try {
+      const res = await api.post('/export-tickets', ticketData);
+      isBackendLive = true;
+      // Đồng bộ trừ tồn kho trên localBatches và bổ sung đúng NSX/HSD của từng lô đã chọn
+      try {
+        const localSaved = syncLocalExportAllocation();
+        return {
+          ...res,
+          details: localSaved.details
+        };
+      } catch (_) {
+        return res;
+      }
+    } catch (err) {
+      isBackendLive = false;
+      return syncLocalExportAllocation();
     }
   },
 
@@ -1307,24 +1401,53 @@ export const warehouseService = {
     try {
       const res = await api.get('/suppliers');
       isBackendLive = true;
-      return { suppliers: res.content, total: res.totalElements, isLive: true };
+      const list = (res.content || []).map(s => ({
+        ...s,
+        isActive: s.isActive !== undefined && s.isActive !== null ? s.isActive : true
+      }));
+      return { suppliers: list, total: res.totalElements, isLive: true };
     } catch (err) {
       isBackendLive = false;
+      localSuppliers = (localSuppliers || []).map(s => ({
+        ...s,
+        isActive: s.isActive !== undefined && s.isActive !== null ? s.isActive : true
+      }));
+      setLocalData(MOCK_SUPPLIERS_KEY, localSuppliers);
       return { suppliers: localSuppliers, total: localSuppliers.length, isLive: false };
     }
   },
 
   createSupplier: async (data) => {
+    const cleanName = (data.name || '').trim();
+    const cleanPhone = (data.phone || '').trim();
+    const cleanEmail = (data.email || '').trim().toLowerCase();
+    const cleanAddr = (data.address || '').trim();
+
+    if ((localSuppliers || []).some(s => (s.name || '').trim().toLowerCase() === cleanName.toLowerCase())) {
+      throw new Error(`Tên nhà cung cấp "${cleanName}" đã tồn tại trên hệ thống!`);
+    }
+    if (cleanPhone && (localSuppliers || []).some(s => (s.phone || '').trim() === cleanPhone)) {
+      throw new Error(`Số điện thoại "${cleanPhone}" đã được đăng ký bởi nhà cung cấp khác!`);
+    }
+    if (cleanEmail && (localSuppliers || []).some(s => (s.email || '').trim().toLowerCase() === cleanEmail)) {
+      throw new Error(`Email "${cleanEmail}" đã được đăng ký bởi nhà cung cấp khác!`);
+    }
+    if (cleanAddr && (localSuppliers || []).some(s => (s.address || '').trim().toLowerCase() === cleanAddr.toLowerCase())) {
+      throw new Error(`Địa chỉ "${cleanAddr}" đã bị trùng với nhà cung cấp khác trên hệ thống!`);
+    }
+
     try {
-      const res = await api.post('/suppliers', data);
+      const res = await api.post('/suppliers', { ...data, isActive: data.isActive ?? true });
       isBackendLive = true;
       return res;
     } catch (err) {
+      if (err.status === 400 || err.status === 409) throw new Error(err.message);
       isBackendLive = false;
       const newSup = {
         id: Date.now(),
         supplierCode: data.supplierCode ? data.supplierCode.trim().toUpperCase() : 'NCC-' + String(Date.now()).slice(-4),
-        ...data
+        ...data,
+        isActive: data.isActive ?? true
       };
       localSuppliers.push(newSup);
       setLocalData(MOCK_SUPPLIERS_KEY, localSuppliers);
@@ -1333,11 +1456,31 @@ export const warehouseService = {
   },
 
   updateSupplier: async (id, data) => {
+    const numId = Number(id);
+    const cleanName = (data.name || '').trim();
+    const cleanPhone = (data.phone || '').trim();
+    const cleanEmail = (data.email || '').trim().toLowerCase();
+    const cleanAddr = (data.address || '').trim();
+
+    if (cleanName && (localSuppliers || []).some(s => Number(s.id) !== numId && (s.name || '').trim().toLowerCase() === cleanName.toLowerCase())) {
+      throw new Error(`Tên nhà cung cấp "${cleanName}" đã tồn tại trên hệ thống!`);
+    }
+    if (cleanPhone && (localSuppliers || []).some(s => Number(s.id) !== numId && (s.phone || '').trim() === cleanPhone)) {
+      throw new Error(`Số điện thoại "${cleanPhone}" đã được sử dụng bởi nhà cung cấp khác!`);
+    }
+    if (cleanEmail && (localSuppliers || []).some(s => Number(s.id) !== numId && (s.email || '').trim().toLowerCase() === cleanEmail)) {
+      throw new Error(`Email "${cleanEmail}" đã được sử dụng bởi nhà cung cấp khác!`);
+    }
+    if (cleanAddr && (localSuppliers || []).some(s => Number(s.id) !== numId && (s.address || '').trim().toLowerCase() === cleanAddr.toLowerCase())) {
+      throw new Error(`Địa chỉ "${cleanAddr}" đã bị trùng với nhà cung cấp khác trên hệ thống!`);
+    }
+
     try {
       const res = await api.put(`/suppliers/${id}`, data);
       isBackendLive = true;
       return res;
     } catch (err) {
+      if (err.status === 400 || err.status === 409) throw new Error(err.message);
       isBackendLive = false;
       const idx = localSuppliers.findIndex(s => s.id === Number(id));
       if (idx !== -1) {
@@ -1351,18 +1494,22 @@ export const warehouseService = {
 
   deleteSupplier: async (id) => {
     try {
+      const idx = localSuppliers.findIndex(s => s.id === Number(id));
+      if (idx !== -1) {
+        const nextActive = localSuppliers[idx].isActive === false ? true : false;
+        return await warehouseService.updateSupplier(id, { ...localSuppliers[idx], isActive: nextActive });
+      }
       const res = await api.del(`/suppliers/${id}`);
       isBackendLive = true;
       return res;
     } catch (err) {
       isBackendLive = false;
-      // Check if supplier is used in import tickets
-      const hasTickets = localImports.some(t => t.supplierId === Number(id));
-      if (hasTickets) {
-        throw new Error("Không thể xóa nhà cung cấp này vì đã có dữ liệu phiếu nhập kho!");
+      const idx = localSuppliers.findIndex(s => s.id === Number(id));
+      if (idx !== -1) {
+        localSuppliers[idx].isActive = localSuppliers[idx].isActive === false ? true : false;
+        setLocalData(MOCK_SUPPLIERS_KEY, localSuppliers);
+        return localSuppliers[idx];
       }
-      localSuppliers = localSuppliers.filter(s => s.id !== Number(id));
-      setLocalData(MOCK_SUPPLIERS_KEY, localSuppliers);
       return { success: true };
     }
   },
@@ -1387,11 +1534,17 @@ export const warehouseService = {
   },
 
   createBrand: async (data) => {
+    const cleanBrandName = (data.brandName || '').trim();
+    if ((localBrands || []).some(b => (b.brandName || '').trim().toLowerCase() === cleanBrandName.toLowerCase())) {
+      throw new Error(`Thương hiệu "${cleanBrandName}" đã tồn tại trên hệ thống! Vui lòng nhập tên thương hiệu không trùng với thương hiệu cũ.`);
+    }
+
     try {
       const res = await api.post('/brands', data);
       isBackendLive = true;
       return res;
     } catch (err) {
+      if (err.status === 400 || err.status === 409) throw new Error(err.message);
       isBackendLive = false;
       const supplier = (localSuppliers || []).find(s => Number(s.id) === Number(data.supplierId));
       let code = data.brandCode ? data.brandCode.trim().toUpperCase() : '';
@@ -1417,11 +1570,18 @@ export const warehouseService = {
   },
 
   updateBrand: async (brandId, data) => {
+    const numId = Number(brandId);
+    const cleanBrandName = (data.brandName || '').trim();
+    if (cleanBrandName && (localBrands || []).some(b => Number(b.brandId) !== numId && (b.brandName || '').trim().toLowerCase() === cleanBrandName.toLowerCase())) {
+      throw new Error(`Thương hiệu "${cleanBrandName}" đã tồn tại trên hệ thống! Không được phép đặt tên trùng với thương hiệu cũ.`);
+    }
+
     try {
       const res = await api.put(`/brands/${brandId}`, data);
       isBackendLive = true;
       return res;
     } catch (err) {
+      if (err.status === 400 || err.status === 409) throw new Error(err.message);
       isBackendLive = false;
       const idx = localBrands.findIndex(b => b.brandId === Number(brandId));
       if (idx !== -1) {
@@ -1467,11 +1627,31 @@ export const warehouseService = {
   },
 
   updateBranch: async (id, data) => {
+    const numId = Number(id);
+    const cleanName = (data.branchName || '').trim();
+    const cleanPhone = (data.phoneNumber || '').trim();
+    const cleanEmail = (data.email || '').trim().toLowerCase();
+    const cleanAddr = (data.address || '').trim();
+
+    if (cleanName && (localBranches || []).some(b => Number(b.branchId) !== numId && (b.branchName || '').trim().toLowerCase() === cleanName.toLowerCase())) {
+      throw new Error(`Tên điểm kho "${cleanName}" đã tồn tại trên hệ thống!`);
+    }
+    if (cleanPhone && (localBranches || []).some(b => Number(b.branchId) !== numId && (b.phoneNumber || '').trim() === cleanPhone)) {
+      throw new Error(`Số điện thoại "${cleanPhone}" đã được sử dụng bởi điểm kho khác!`);
+    }
+    if (cleanEmail && (localBranches || []).some(b => Number(b.branchId) !== numId && (b.email || '').trim().toLowerCase() === cleanEmail)) {
+      throw new Error(`Email "${cleanEmail}" đã được sử dụng bởi điểm kho khác!`);
+    }
+    if (cleanAddr && (localBranches || []).some(b => Number(b.branchId) !== numId && (b.address || '').trim().toLowerCase() === cleanAddr.toLowerCase())) {
+      throw new Error(`Địa chỉ "${cleanAddr}" đã bị trùng với một điểm kho khác trên hệ thống!`);
+    }
+
     try {
       const res = await api.put(`/branches/${id}`, data);
       isBackendLive = true;
       return res;
     } catch (err) {
+      if (err.status === 400 || err.status === 409) throw new Error(err.message);
       isBackendLive = false;
       const idx = localBranches.findIndex(b => b.branchId === Number(id));
       if (idx !== -1) {
@@ -1484,11 +1664,30 @@ export const warehouseService = {
   },
 
   createBranch: async (data) => {
+    const cleanName = (data.branchName || '').trim();
+    const cleanPhone = (data.phoneNumber || '').trim();
+    const cleanEmail = (data.email || '').trim().toLowerCase();
+    const cleanAddr = (data.address || '').trim();
+
+    if ((localBranches || []).some(b => (b.branchName || '').trim().toLowerCase() === cleanName.toLowerCase())) {
+      throw new Error(`Tên điểm kho "${cleanName}" đã tồn tại trên hệ thống!`);
+    }
+    if (cleanPhone && (localBranches || []).some(b => (b.phoneNumber || '').trim() === cleanPhone)) {
+      throw new Error(`Số điện thoại "${cleanPhone}" đã được sử dụng bởi điểm kho khác!`);
+    }
+    if (cleanEmail && (localBranches || []).some(b => (b.email || '').trim().toLowerCase() === cleanEmail)) {
+      throw new Error(`Email "${cleanEmail}" đã được sử dụng bởi điểm kho khác!`);
+    }
+    if (cleanAddr && (localBranches || []).some(b => (b.address || '').trim().toLowerCase() === cleanAddr.toLowerCase())) {
+      throw new Error(`Địa chỉ "${cleanAddr}" đã bị trùng với một điểm kho khác trên hệ thống!`);
+    }
+
     try {
       const res = await api.post('/branches', data);
       isBackendLive = true;
       return res;
     } catch (err) {
+      if (err.status === 400 || err.status === 409) throw new Error(err.message);
       isBackendLive = false;
       const maxId = localBranches.reduce((max, b) => Math.max(max, Number(b.branchId) || 0), 0);
       const newB = {

@@ -168,7 +168,8 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
 
   const openCreateModal = () => {
     setEditingProduct(null);
-    const firstSupplier = suppliersList[0] || null;
+    const activeSuppliers = suppliersList.filter(s => s.isActive !== false);
+    const firstSupplier = activeSuppliers[0] || suppliersList[0] || null;
     const defaultSupplierId = firstSupplier ? firstSupplier.id : '';
     const supplierBrands = defaultSupplierId
       ? brandsList.filter(b => Number(b.supplierId) === Number(defaultSupplierId))
@@ -233,7 +234,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
       unit: p.unit || 'Chai',
       minStock: p.minStock || 15,
       stockQuantity: p.stockQuantity || 0,
-      status: 'ACTIVE'
+      status: p.status || 'ACTIVE'
     });
     setErrorMsg('');
     setIsModalOpen(true);
@@ -279,7 +280,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
         parentCategoryName: selectedParentCat ? selectedParentCat.categoryName : '',
         categoryId: Number(formData.categoryId),
         categoryName: selectedCat ? selectedCat.categoryName : '',
-        status: 'ACTIVE', // Luôn luôn là Đang bán (ACTIVE) theo yêu cầu 11
+        status: formData.status || 'ACTIVE',
         stockQuantity: editingProduct ? (Number(formData.stockQuantity) || 0) : 0
       };
       if (editingProduct) {
@@ -359,9 +360,9 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
       // 4. Brand filter (Lọc theo Thương hiệu)
       const matchBrand = filterBrand === 'all' || p.brand === filterBrand;
 
-      // 5. Price range filter
+      // 5. Price range filter (theo giá vốn nhập hoặc giá bán)
       let matchPrice = true;
-      const price = Number(p.sellingPrice) || 0;
+      const price = Number(p.importPrice || p.sellingPrice) || 0;
       if (priceRange === 'under200') {
         matchPrice = price < 200000;
       } else if (priceRange === '200to500') {
@@ -372,7 +373,16 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
         matchPrice = price > 1000000;
       }
 
-      return matchKeyword && matchCategory && matchStock && matchBrand && matchPrice;
+      // 6. Status filter (Đang bán / Ngừng bán - Ẩn)
+      const isProdInactive = p.status === 'INACTIVE' || p.status === 'DISCONTINUED';
+      let matchStatus = true;
+      if (filterStatus === 'ACTIVE') {
+        matchStatus = !isProdInactive;
+      } else if (filterStatus === 'INACTIVE') {
+        matchStatus = isProdInactive;
+      }
+
+      return matchKeyword && matchCategory && matchStock && matchBrand && matchPrice && matchStatus;
     })
     .sort((a, b) => {
       // 5. Sort options
@@ -747,11 +757,24 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
               { value: 'all', label: 'Tất cả mức tồn' },
               { value: 'low', label: 'Sắp hết hàng' }
             ]}
-            className="w-52"
+            className="w-44"
             rounded="rounded-2xl"
           />
 
-          {(keyword || selectedCategory || filterStock !== 'all' || filterBrand !== 'all' || priceRange !== 'all') && (
+          {/* 5. Lọc theo Trạng thái kinh doanh (Đang bán / Ngừng bán) */}
+          <CustomSelect
+            value={filterStatus}
+            onChange={(val) => setFilterStatus(val)}
+            options={[
+              { value: 'all', label: `Tất cả trạng thái (${products.length})` },
+              { value: 'ACTIVE', label: `Đang bán (${countActive})` },
+              { value: 'INACTIVE', label: `Ngừng bán / Ẩn (${countInactive})` }
+            ]}
+            className="w-48"
+            rounded="rounded-2xl"
+          />
+
+          {(keyword || selectedCategory || filterStock !== 'all' || filterBrand !== 'all' || priceRange !== 'all' || filterStatus !== 'all') && (
             <button
               onClick={() => {
                 setKeyword('');
@@ -759,6 +782,7 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                 setFilterStock('all');
                 setFilterBrand('all');
                 setPriceRange('all');
+                setFilterStatus('all');
                 setSortBy('name_asc');
               }}
               className="px-2.5 py-1 text-slate-500 hover:text-rose-600 text-xs underline font-medium ml-auto cursor-pointer"
@@ -874,12 +898,19 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                         </div>
                       </td>
 
-                      {/* Trạng thái kinh doanh: Luôn là Đang bán */}
+                      {/* Trạng thái kinh doanh: Đang bán hoặc Ngừng bán / Ẩn */}
                       <td className="py-3.5 px-3 text-center">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 shadow-2xs">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>Đang bán</span>
-                        </span>
+                        {p.status === 'INACTIVE' || p.status === 'DISCONTINUED' ? (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200 shadow-2xs">
+                            <XCircle className="w-3.5 h-3.5 text-slate-400" />
+                            <span>Ngừng bán</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 shadow-2xs">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                            <span>Đang bán</span>
+                          </span>
+                        )}
                       </td>
 
                       {/* Actions for MANAGER & ADMIN */}
@@ -889,16 +920,20 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                             <button
                               onClick={() => openEditModal(p)}
                               title="Chỉnh sửa sản phẩm"
-                              className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                              className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
                             >
                               <Edit2 className="w-4 h-4" />
                             </button>
                             <button
-                              onClick={() => setProductToDelete(p)}
-                              title="Xóa / Ngừng kinh doanh"
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                              onClick={() => handleToggleStatus(p)}
+                              title={p.status === 'INACTIVE' ? 'Mở bán lại sản phẩm' : 'Ngừng bán / Ẩn sản phẩm (Giữ đối chiếu phiếu nhập xuất)'}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                p.status === 'INACTIVE'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                              }`}
                             >
-                              <Trash2 className="w-4 h-4" />
+                              {p.status === 'INACTIVE' ? 'Mở bán lại' : 'Ngừng bán'}
                             </button>
                           </div>
                         </td>
@@ -955,10 +990,12 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
                     sku: newSku
                   });
                 }}
-                options={suppliersList.map((s) => ({
-                  value: s.id,
-                  label: s.name
-                }))}
+                options={suppliersList
+                  .filter((s) => s.isActive !== false || Number(s.id) === Number(formData.supplierId))
+                  .map((s) => ({
+                    value: s.id,
+                    label: s.isActive === false ? `${s.name} (Đã ngừng nhập)` : s.name
+                  }))}
                 placeholder="-- Chọn nhà cung cấp --"
                 required={true}
                 rounded="rounded-2xl"
@@ -1142,10 +1179,15 @@ export default function ProductsView({ initialCategoryId = '', initialFilterStoc
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Trạng thái kinh doanh</label>
-              <div className="w-full px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Đang kinh doanh</span>
-              </div>
+              <CustomSelect
+                value={formData.status || 'ACTIVE'}
+                onChange={(val) => setFormData({ ...formData, status: val })}
+                options={[
+                  { value: 'ACTIVE', label: 'Đang kinh doanh (Đang bán)' },
+                  { value: 'INACTIVE', label: 'Ngừng bán / Ẩn sản phẩm (Lưu đối chiếu)' }
+                ]}
+                rounded="rounded-2xl"
+              />
             </div>
           </div>
 

@@ -131,18 +131,20 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
       setBatches(loadedBatches);
       setBrands(loadedBrands);
 
-      if (loadedSuppliers.length > 0) setSupplierId(loadedSuppliers[0].id);
-      if (loadedProducts.length > 0) {
+      const activeSuppliers = loadedSuppliers.filter(s => s.isActive !== false);
+      const activeProducts = loadedProducts.filter(p => p.status !== 'INACTIVE' && p.status !== 'DISCONTINUED');
+      if (activeSuppliers.length > 0) setSupplierId(activeSuppliers[0].id);
+      if (activeProducts.length > 0) {
         const nextCode = generateNextBatchCode(loadedBatches, loadedTickets, []);
         setDetails([
           {
-            productId: loadedProducts[0].productId,
+            productId: activeProducts[0].productId,
             batchCode: nextCode,
             manufactureDate: '',
             minExpiryDate: '',
             expiryDate: '',
             quantity: 50,
-            unitPrice: loadedProducts[0].importPrice || 100000
+            unitPrice: activeProducts[0].importPrice || 100000
           }
         ]);
       }
@@ -158,10 +160,17 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
     setNotes('');
     setModalBrandFilter('ALL');
     setModalCategoryFilter('ALL');
-    if (suppliers.length > 0 && !supplierId) {
-      setSupplierId(suppliers[0].id);
+    const activeSuppliers = suppliers.filter(s => s.isActive !== false);
+    if (activeSuppliers.length > 0) {
+      const currentValid = activeSuppliers.some(s => Number(s.id) === Number(supplierId));
+      if (!supplierId || !currentValid) {
+        setSupplierId(activeSuppliers[0].id);
+      }
+    } else {
+      setSupplierId('');
     }
-    const firstProd = products[0];
+    const activeProducts = products.filter(p => p.status !== 'INACTIVE' && p.status !== 'DISCONTINUED');
+    const firstProd = activeProducts[0] || products[0];
     const nextCode = generateNextBatchCode(batches, tickets, []);
     setDetails([
       {
@@ -178,12 +187,15 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
   };
 
   const addLine = () => {
+    const activeSupplierIds = new Set(suppliers.filter(s => s.isActive !== false).map(s => Number(s.id)));
     const available = products.filter(p => {
+      if (p.status === 'INACTIVE' || p.status === 'DISCONTINUED') return false;
+      if (p.supplierId && suppliers.length > 0 && !activeSupplierIds.has(Number(p.supplierId))) return false;
       const matchBrand = modalBrandFilter === 'ALL' || p.brand === modalBrandFilter;
       const matchCat = modalCategoryFilter === 'ALL' || String(p.categoryId) === String(modalCategoryFilter) || String(p.parentCategoryId) === String(modalCategoryFilter);
       return matchBrand && matchCat;
     });
-    const firstProd = available.length > 0 ? available[0] : products[0];
+    const firstProd = available.length > 0 ? available[0] : products.find(p => p.status !== 'INACTIVE');
     const nextCode = generateNextBatchCode(batches, tickets, details);
 
     setDetails([
@@ -308,6 +320,9 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
         }
         if (d.unitPrice === '' || d.unitPrice === null || d.unitPrice === undefined || Number(d.unitPrice) <= 0) {
           throw new Error(`Dòng ${i + 1}: Vui lòng nhập Đơn giá nhập hợp lệ (lớn hơn 0)!`);
+        }
+        if (Number(d.unitPrice) > 10000000) {
+          throw new Error(`Dòng ${i + 1}: Đơn giá 1 sản phẩm chỉ được giới hạn tối đa 10.000.000 đ (10 triệu đồng)!`);
         }
       }
 
@@ -475,7 +490,9 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                 onChange={setSelectedSupplier}
                 options={[
                   { value: 'ALL', label: '🏬 Tất cả nhà cung cấp' },
-                  ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                  ...suppliers
+                    .filter((s) => s.isActive !== false)
+                    .map((s) => ({ value: s.id, label: s.name })),
                 ]}
                 rounded="rounded-2xl"
                 buttonClassName="py-2 px-3 bg-white border-[#BDEFD4] text-[#036666] font-medium"
@@ -747,7 +764,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
             </div>
           )}
 
-          {/* Bộ lọc liên hoàn: Nhà cung cấp -> Brand -> Danh mục (Yêu cầu 9) */}
+          {/* Bộ lọc liên hoàn: Nhà cung cấp -> Brand -> Danh mục (Chỉ hiển thị NCC đang hợp tác, ẩn NCC đã ngừng nhập) */}
           <div className="p-3.5 bg-gradient-to-r from-[#F0FAF5] to-emerald-50 rounded-2xl border border-[#BDEFD4] grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#036666] mb-1">1. Nhà cung cấp *</label>
@@ -757,8 +774,10 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                   setSupplierId(val);
                   setModalBrandFilter('ALL');
                 }}
-                options={suppliers.map((s) => ({ value: s.id, label: s.name, sublabel: s.supplierCode }))}
-                placeholder="-- Chọn nhà cung cấp --"
+                options={suppliers
+                  .filter((s) => s.isActive !== false)
+                  .map((s) => ({ value: s.id, label: s.name, sublabel: s.supplierCode }))}
+                placeholder="-- Chọn nhà cung cấp đang hợp tác --"
                 required={true}
                 rounded="rounded-xl"
               />
@@ -766,12 +785,13 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
             <div>
               <label className="block text-xs font-bold text-[#036666] mb-1">2. Lọc Thương hiệu (Brand)</label>
               {(() => {
+                const activeSupplierIds = new Set(suppliers.filter(s => s.isActive !== false).map(s => Number(s.id)));
                 const supplierBrands = supplierId
                   ? brands.filter(b => Number(b.supplierId) === Number(supplierId))
-                  : brands;
+                  : brands.filter(b => !b.supplierId || activeSupplierIds.has(Number(b.supplierId)));
                 const brandNames = supplierBrands.length > 0
                   ? supplierBrands.map(b => b.brandName)
-                  : [...new Set(products.map(p => p.brand).filter(Boolean))];
+                  : [...new Set(products.filter(p => p.status !== 'INACTIVE').map(p => p.brand).filter(Boolean))];
                 return (
                   <CustomSelect
                     value={modalBrandFilter}
@@ -834,7 +854,16 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
 
             <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
               {details.map((line, idx) => {
+                const activeSupplierIds = new Set(suppliers.filter(s => s.isActive !== false).map(s => Number(s.id)));
+                const activeBrandNames = new Set(
+                  brands
+                    .filter(b => !b.supplierId || activeSupplierIds.has(Number(b.supplierId)))
+                    .map(b => (b.brandName || '').toLowerCase())
+                );
                 const availableForLine = products.filter(p => {
+                  if (p.status === 'INACTIVE' || p.status === 'DISCONTINUED') return false;
+                  if (p.supplierId && suppliers.length > 0 && !activeSupplierIds.has(Number(p.supplierId))) return false;
+                  if (p.brand && brands.length > 0 && !activeBrandNames.has(p.brand.toLowerCase())) return false;
                   const matchBrand = modalBrandFilter === 'ALL' || p.brand === modalBrandFilter;
                   const matchCat = modalCategoryFilter === 'ALL' || String(p.categoryId) === String(modalCategoryFilter) || String(p.parentCategoryId) === String(modalCategoryFilter);
                   return matchBrand && matchCat;
@@ -943,16 +972,21 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                     {/* Unit Price & Delete Button */}
                     <div className="col-span-8 sm:col-span-2">
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
-                        Đơn giá (VNĐ) *
+                        Đơn giá (Max 10Tr) *
                       </label>
                       <div className="flex items-center gap-1.5">
                         <input
                           type="number"
                           min="1"
+                          max="10000000"
                           required
                           value={line.unitPrice}
                           onChange={(e) => updateLine(idx, 'unitPrice', e.target.value)}
-                          className="w-full h-[38px] flex-1 min-w-0 px-2.5 rounded-xl bg-white border border-slate-200 text-right font-semibold text-xs focus:ring-2 focus:ring-[#248277]/20 focus:border-[#248277]"
+                          className={`w-full h-[38px] flex-1 min-w-0 px-2.5 rounded-xl bg-white border text-right font-semibold text-xs focus:ring-2 ${
+                            Number(line.unitPrice) > 10000000
+                              ? 'border-rose-400 bg-rose-50 text-rose-700 focus:ring-rose-500/20'
+                              : 'border-slate-200 focus:ring-[#248277]/20 focus:border-[#248277]'
+                          }`}
                         />
                         <button
                           type="button"

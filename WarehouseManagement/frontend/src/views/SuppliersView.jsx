@@ -25,11 +25,12 @@ export default function SuppliersView() {
   const [loading, setLoading] = useState(true);
   const [keyword, setKeyword] = useState('');
   const [sortBy, setSortBy] = useState('name_asc'); // name_asc, name_desc, id_desc, id_asc
+  const [statusFilter, setStatusFilter] = useState('ACTIVE'); // ACTIVE (ẩn NCC ngừng nhập), ALL, INACTIVE
 
   // Modal State (Add & Edit)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
-  const [formData, setFormData] = useState({ name: '', phone: '', email: '', address: '' });
+  const [formData, setFormData] = useState({ name: '', phone: '', email: '', address: '', isActive: true });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -58,7 +59,7 @@ export default function SuppliersView() {
 
   const openCreateModal = () => {
     setEditingSupplier(null);
-    setFormData({ name: '', phone: '', email: '', address: '' });
+    setFormData({ name: '', phone: '', email: '', address: '', isActive: true });
     setErrorMsg('');
     setIsModalOpen(true);
   };
@@ -69,7 +70,8 @@ export default function SuppliersView() {
       name: s.name || '',
       phone: s.phone || '',
       email: s.email || '',
-      address: s.address || ''
+      address: s.address || '',
+      isActive: s.isActive !== false
     });
     setErrorMsg('');
     setIsModalOpen(true);
@@ -116,6 +118,34 @@ export default function SuppliersView() {
       return;
     }
 
+    const cleanName = formData.name.trim();
+    const cleanPhone = formData.phone.trim();
+    const cleanEmail = formData.email.trim().toLowerCase();
+    const cleanAddr = formData.address.trim();
+
+    if (!cleanAddr) {
+      setErrorMsg('Vui lòng nhập địa chỉ văn phòng / kho giao hàng của nhà cung cấp');
+      return;
+    }
+
+    const excludeId = editingSupplier ? Number(editingSupplier.id) : null;
+    if (suppliers.some(s => Number(s.id) !== excludeId && (s.name || '').trim().toLowerCase() === cleanName.toLowerCase())) {
+      setErrorMsg(`Tên nhà cung cấp "${cleanName}" đã tồn tại trên hệ thống!`);
+      return;
+    }
+    if (suppliers.some(s => Number(s.id) !== excludeId && (s.phone || '').trim() === cleanPhone)) {
+      setErrorMsg(`Số điện thoại "${cleanPhone}" đã được sử dụng bởi nhà cung cấp khác!`);
+      return;
+    }
+    if (suppliers.some(s => Number(s.id) !== excludeId && (s.email || '').trim().toLowerCase() === cleanEmail)) {
+      setErrorMsg(`Email "${cleanEmail}" đã được sử dụng bởi nhà cung cấp khác!`);
+      return;
+    }
+    if (suppliers.some(s => Number(s.id) !== excludeId && (s.address || '').trim().toLowerCase() === cleanAddr.toLowerCase())) {
+      setErrorMsg(`Địa chỉ "${cleanAddr}" đã bị trùng với một nhà cung cấp khác trên hệ thống!`);
+      return;
+    }
+
     setSaving(true);
     setErrorMsg('');
     try {
@@ -123,7 +153,8 @@ export default function SuppliersView() {
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         email: formData.email.trim().toLowerCase(),
-        address: formData.address.trim()
+        address: formData.address.trim(),
+        isActive: formData.isActive !== false
       };
       if (editingSupplier) {
         await warehouseService.updateSupplier(editingSupplier.id, cleanPayload);
@@ -153,9 +184,29 @@ export default function SuppliersView() {
     }
   };
 
+  const handleToggleSupplierStatus = async (s) => {
+    const nextActive = s.isActive === false ? true : false;
+    try {
+      await warehouseService.updateSupplier(s.id, {
+        ...s,
+        isActive: nextActive
+      });
+      await loadData();
+    } catch (err) {
+      alert(err.message || 'Không thể cập nhật trạng thái nhà cung cấp');
+    }
+  };
+
+  const activeSupplierCount = suppliers.filter(s => s.isActive !== false).length;
+  const inactiveSupplierCount = suppliers.filter(s => s.isActive === false).length;
+
   // Filter & Sort
   const filtered = suppliers
     .filter(s => {
+      const isAct = s.isActive !== false;
+      if (statusFilter === 'ACTIVE' && !isAct) return false;
+      if (statusFilter === 'INACTIVE' && isAct) return false;
+
       const kw = keyword.toLowerCase().trim();
       return (
         !kw ||
@@ -213,8 +264,46 @@ export default function SuppliersView() {
           />
         </div>
 
-        {/* Sort by Supplier */}
-        <div className="flex items-center gap-2">
+        {/* Sort & Status Filter by Supplier */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center bg-slate-100 rounded-xl p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setStatusFilter('ACTIVE')}
+              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                statusFilter === 'ACTIVE'
+                  ? 'bg-[#248277] text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Đang nhập hàng ({activeSupplierCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('ALL')}
+              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                statusFilter === 'ALL'
+                  ? 'bg-[#248277] text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tất cả ({suppliers.length})
+            </button>
+            {inactiveSupplierCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter('INACTIVE')}
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                  statusFilter === 'INACTIVE'
+                    ? 'bg-amber-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Đã ẩn / Ngừng nhập ({inactiveSupplierCount})
+              </button>
+            )}
+          </div>
+
           <ArrowUpDown className="w-4 h-4 text-slate-400 shrink-0" />
           <CustomSelect
             value={sortBy}
@@ -269,20 +358,24 @@ export default function SuppliersView() {
 
                   {/* Actions for MANAGER & ADMIN */}
                   {canManage && (
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         onClick={() => openEditModal(s)}
                         title="Chỉnh sửa thông tin NCC"
-                        className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => setSupplierToDelete(s)}
-                        title="Xóa nhà cung cấp"
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                        onClick={() => handleToggleSupplierStatus(s)}
+                        title={s.isActive === false ? 'Mở lại hợp tác nhập hàng' : 'Ẩn / Ngừng nhập từ nhà cung cấp này'}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                          s.isActive === false
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                        }`}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        {s.isActive === false ? 'Mở nhập lại' : 'Ẩn / Ngừng nhập'}
                       </button>
                     </div>
                   )}
@@ -305,10 +398,16 @@ export default function SuppliersView() {
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-100/70 flex items-center justify-between text-[11px] text-slate-400">
-                <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-medium">
-                  Đối tác chính thức
-                </span>
-                <span>Hợp tác cung ứng mỹ phẩm</span>
+                {s.isActive === false ? (
+                  <span className="inline-flex items-center gap-1 text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded font-bold">
+                    Đã ẩn / Ngừng nhập hàng
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-medium">
+                    Đang hợp tác nhập hàng
+                  </span>
+                )}
+                <span>{s.isActive === false ? 'Đã ẩn khỏi gợi ý nhập xuất kho' : 'Hợp tác cung ứng mỹ phẩm'}</span>
               </div>
             </div>
           ))

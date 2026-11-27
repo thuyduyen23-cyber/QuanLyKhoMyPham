@@ -102,6 +102,18 @@ public class IProductService implements ProductService {
             throw new DuplicateResourceException("Mã SKU '" + sku + "' đã tồn tại trong hệ thống");
         }
 
+        java.math.BigDecimal maxAllowedPrice = new java.math.BigDecimal("10000000");
+        if (request.getImportPrice() != null && request.getImportPrice().compareTo(maxAllowedPrice) > 0) {
+            throw new Group5.WarehouseManagement.Exception.BadRequestException("Đơn giá 1 sản phẩm chỉ giới hạn tối đa 10.000.000 đ (10 triệu đồng)!");
+        }
+        if (request.getSellingPrice() != null && request.getSellingPrice().compareTo(maxAllowedPrice) > 0) {
+            throw new Group5.WarehouseManagement.Exception.BadRequestException("Giá bán 1 sản phẩm chỉ giới hạn tối đa 10.000.000 đ (10 triệu đồng)!");
+        }
+
+        String reqStatus = (request.getStatus() != null && !request.getStatus().isBlank())
+                ? request.getStatus().trim().toUpperCase()
+                : "ACTIVE";
+
         Product product = Product.builder()
                 .sku(sku)
                 .productName(prodName)
@@ -112,7 +124,7 @@ public class IProductService implements ProductService {
                 .sellingPrice(request.getSellingPrice() != null ? request.getSellingPrice() : java.math.BigDecimal.ZERO)
                 .minStock(request.getMinStock() != null ? request.getMinStock() : 10)
                 .maxStock(request.getMaxStock() != null ? request.getMaxStock() : 500)
-                .status("ACTIVE")
+                .status(reqStatus)
                 .stockQuantity(0)
                 .build();
 
@@ -124,6 +136,14 @@ public class IProductService implements ProductService {
     public ProductResponse update(Long id, ProductRequest request) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với id = " + id));
+
+        java.math.BigDecimal maxAllowedPrice = new java.math.BigDecimal("10000000");
+        if (request.getImportPrice() != null && request.getImportPrice().compareTo(maxAllowedPrice) > 0) {
+            throw new Group5.WarehouseManagement.Exception.BadRequestException("Đơn giá 1 sản phẩm chỉ giới hạn tối đa 10.000.000 đ (10 triệu đồng)!");
+        }
+        if (request.getSellingPrice() != null && request.getSellingPrice().compareTo(maxAllowedPrice) > 0) {
+            throw new Group5.WarehouseManagement.Exception.BadRequestException("Giá bán 1 sản phẩm chỉ giới hạn tối đa 10.000.000 đ (10 triệu đồng)!");
+        }
 
         String prodName = request.getProductName().trim();
 
@@ -154,7 +174,9 @@ public class IProductService implements ProductService {
         if (request.getSellingPrice() != null) product.setSellingPrice(request.getSellingPrice());
         if (request.getMinStock() != null) product.setMinStock(request.getMinStock());
         if (request.getMaxStock() != null) product.setMaxStock(request.getMaxStock());
-        product.setStatus("ACTIVE");
+        if (request.getStatus() != null && !request.getStatus().isBlank()) {
+            product.setStatus(request.getStatus().trim().toUpperCase());
+        }
         if (request.getStockQuantity() != null) product.setStockQuantity(request.getStockQuantity());
 
         return toResponse(productRepository.save(product));
