@@ -349,7 +349,7 @@ Hệ thống đã thiết lập sẵn bộ dữ liệu khởi tạo (**Data Init
 
 | Tên đăng nhập (Username) | Mật khẩu (Password) | Họ tên & Chức vụ | Vai trò (Role) | Quyền hạn trong hệ thống |
 | :--- | :--- | :--- | :--- | :--- |
-| **`thuyduyen`** *(hoặc `admin`)* | **`thuyduyen123`** *(hoặc `admin123`)* | **Nguyễn Thị Thùy Duyên** (*Quản trị viên Hệ thống Cấp cao*) | **ADMIN** | **Toàn quyền:** Quản lý sản phẩm, danh mục, lô hàng, nhập/xuất kho, điểm kho, nhà cung cấp và **Quản trị người dùng & Phân quyền tài khoản**. |
+| **`admin`**  | **`admin123`**  | **Quản trị viên Hệ thống Cấp cao** | **ADMIN** | **Toàn quyền:** Quản lý sản phẩm, danh mục, lô hàng, nhập/xuất kho, điểm kho, nhà cung cấp và **Quản trị người dùng & Phân quyền tài khoản**. |
 | **`tiendat`** *(hoặc `manager`)* | **`tiendat123`** *(hoặc `manager123`)* | **Nguyễn Quốc Tiến Đạt** (*Trưởng Quản lý Vận hành Kho*) | **MANAGER** | Quản lý sản phẩm, kiểm soát lô hàng FEFO, phê duyệt và lập phiếu nhập/xuất kho, theo dõi báo cáo tồn kho tại chi nhánh. |
 | **`thanhthao`** *(hoặc `staff`)* | **`thanhthao123`** *(hoặc `staff123`)* | **Nguyễn Thị Thanh Thảo** (*Chuyên viên Điều phối & Kiểm kê Kho*) | **STAFF** | Kiểm kê hàng hóa, tạo phiếu nhập kho khi hàng về, tạo phiếu xuất bán lẻ hoặc chuyển kho, in phiếu chứng từ. |
 | **`maiphuong`** | **`maiphuong123`** | **Đỗ Nguyễn Mai Phương** (*Chuyên viên Nghiệp vụ Xuất Nhập Kho*) | **STAFF** | Kiểm kê hàng hóa, tạo phiếu nhập/xuất kho chi nhánh TP.HCM, in phiếu chứng từ. |
