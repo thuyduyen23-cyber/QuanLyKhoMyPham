@@ -364,7 +364,7 @@ Hệ thống đã thiết lập sẵn bộ dữ liệu khởi tạo (**Data Init
 
 ### 2. Xem Báo cáo & Cảnh báo thông minh (Dashboard)
 * Khối **Cảnh báo tồn kho**: Thông báo các sản phẩm có số lượng chạm ngưỡng tối thiểu để kịp thời lên kế hoạch nhập hàng.
-* Khối **Cảnh báo Lô cận hạn (FEFO)**: Liệt kê các lô mỹ phẩm còn dưới 60 ngày hết hạn hoặc đã hết hạn sử dụng để thủ kho ưu tiên xuất trước hoặc xử lý xuất hủy.
+* Khối **Cảnh báo Lô cận hạn (FEFO)**: Liệt kê các lô mỹ phẩm còn dưới 60 ngày hết hạn hoặc đã hết hạn sử dụng để thủ kho ưu tiên xử lý xuất hủy.
 
 ### 3. Quy trình Lập Phiếu Nhập Kho (Inbound)
 1. Truy cập mục **Quản lý Nhập kho** -> Nhấn **+ Khởi tạo Phiếu Nhập**.
