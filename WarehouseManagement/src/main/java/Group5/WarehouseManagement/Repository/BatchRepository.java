@@ -25,15 +25,15 @@ public interface BatchRepository extends JpaRepository<Batch, Long> {
 
     List<Batch> findByProductOrderByExpiryDateAsc(Product product);
 
-    @Query("SELECT b FROM Batch b WHERE b.expiryDate < :today")
+    @Query("SELECT b FROM Batch b WHERE b.quantity > 0 AND b.expiryDate < :today")
     List<Batch> findExpiredBatches(@Param("today") LocalDate today);
 
-    @Query("SELECT b FROM Batch b WHERE b.expiryDate >= :today AND b.expiryDate <= :targetDate")
+    @Query("SELECT b FROM Batch b WHERE b.quantity > 0 AND b.expiryDate >= :today AND b.expiryDate <= :targetDate")
     List<Batch> findExpiringSoonBatches(@Param("today") LocalDate today, @Param("targetDate") LocalDate targetDate);
 
-    @Query("SELECT COUNT(b) FROM Batch b WHERE b.expiryDate < :today")
+    @Query("SELECT COUNT(b) FROM Batch b WHERE b.quantity > 0 AND b.expiryDate < :today")
     long countExpiredBatches(@Param("today") LocalDate today);
 
-    @Query("SELECT COUNT(b) FROM Batch b WHERE b.expiryDate >= :today AND b.expiryDate <= :targetDate")
+    @Query("SELECT COUNT(b) FROM Batch b WHERE b.quantity > 0 AND b.expiryDate >= :today AND b.expiryDate <= :targetDate")
     long countExpiringSoonBatches(@Param("today") LocalDate today, @Param("targetDate") LocalDate targetDate);
 }

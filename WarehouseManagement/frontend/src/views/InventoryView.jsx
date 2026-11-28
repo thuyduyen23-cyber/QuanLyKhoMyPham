@@ -325,7 +325,7 @@ export default function InventoryView({ onNavigate }) {
                 {filteredProducts.map((p) => {
                   const statusInfo = getStockStatus(p);
                   const isExpanded = expandedProductIds.has(p.productId);
-                  const productBatches = batches.filter(b => b.productId === p.productId);
+                  const productBatches = batches.filter(b => Number(b.productId) === Number(p.productId) && (Number(b.quantity) || 0) > 0);
                   const hasBatches = productBatches.length > 0;
                   const totalBatchQty = productBatches.reduce((acc, b) => acc + (b.quantity || 0), 0);
 

@@ -58,22 +58,24 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const enrichedBatches = batches.map(b => {
-    if (!b.expiryDate) {
-      return { ...b, daysUntilExpiry: 9999, expiryStatus: 'VALID' };
-    }
-    const exp = new Date(b.expiryDate);
-    exp.setHours(0, 0, 0, 0);
-    const diffDays = Math.round((exp - today) / (1000 * 60 * 60 * 24));
-    let status = 'VALID';
-    if (diffDays < 0) status = 'EXPIRED';
-    else if (diffDays <= 90) status = 'EXPIRING_SOON';
-    return {
-      ...b,
-      daysUntilExpiry: diffDays,
-      expiryStatus: status
-    };
-  });
+  const enrichedBatches = batches
+    .filter(b => (Number(b.quantity) || 0) > 0)
+    .map(b => {
+      if (!b.expiryDate) {
+        return { ...b, daysUntilExpiry: 9999, expiryStatus: 'VALID' };
+      }
+      const exp = new Date(b.expiryDate);
+      exp.setHours(0, 0, 0, 0);
+      const diffDays = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+      let status = 'VALID';
+      if (diffDays < 0) status = 'EXPIRED';
+      else if (diffDays <= 90) status = 'EXPIRING_SOON';
+      return {
+        ...b,
+        daysUntilExpiry: diffDays,
+        expiryStatus: status
+      };
+    });
 
   const filteredBatches = enrichedBatches.filter((b) => {
     const matchStatus =
@@ -268,7 +270,7 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            Tất cả ({batches.length})
+            Tất cả ({enrichedBatches.length})
           </button>
           <button
             onClick={() => setStatusFilter('EXPIRING_SOON')}

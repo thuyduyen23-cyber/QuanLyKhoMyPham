@@ -31,7 +31,7 @@ export default function CustomSelect({
     placement: 'bottom',
   });
 
-  // Chuẩn hóa danh sách options thành { value, label, sublabel, group, badge }
+  // Chuẩn hóa danh sách options thành { value, label, sublabel, group, badge, disabled }
   const normalizedOptions = options.map((opt) => {
     if (typeof opt === 'object' && opt !== null) {
       return {
@@ -39,7 +39,8 @@ export default function CustomSelect({
         label: opt.label || opt.name || opt.text || String(opt.value),
         sublabel: opt.sublabel || '',
         group: opt.group || '',
-        badge: opt.badge || ''
+        badge: opt.badge || '',
+        disabled: Boolean(opt.disabled)
       };
     }
     return {
@@ -47,7 +48,8 @@ export default function CustomSelect({
       label: String(opt),
       sublabel: '',
       group: '',
-      badge: ''
+      badge: '',
+      disabled: false
     };
   });
 
@@ -262,15 +264,19 @@ export default function CustomSelect({
                 <div className="space-y-0.5">
                   {groupItems.map((opt) => {
                     const isSelected = String(opt.value) === String(value);
+                    const isOptDisabled = Boolean(opt.disabled);
                     return (
                       <button
                         key={String(opt.value)}
                         type="button"
-                        onClick={() => handleSelect(opt.value)}
-                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#E8F8F0] text-[#036666] font-bold border border-[#A3E8C3] shadow-xs'
-                            : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666]'
+                        disabled={isOptDisabled}
+                        onClick={() => !isOptDisabled && handleSelect(opt.value)}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all ${
+                          isOptDisabled
+                            ? 'bg-slate-100/80 text-slate-400 cursor-not-allowed opacity-65'
+                            : isSelected
+                            ? 'bg-[#E8F8F0] text-[#036666] font-bold border border-[#A3E8C3] shadow-xs cursor-pointer'
+                            : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666] cursor-pointer'
                         }`}
                       >
                         <div className="flex-1 min-w-0 pr-2 truncate">
@@ -291,15 +297,19 @@ export default function CustomSelect({
           ) : (
             filteredOptions.map((opt) => {
               const isSelected = String(opt.value) === String(value);
+              const isOptDisabled = Boolean(opt.disabled);
               return (
                 <button
                   key={String(opt.value)}
                   type="button"
-                  onClick={() => handleSelect(opt.value)}
-                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-[#E8F8F0] text-[#036666] font-bold border border-[#A3E8C3] shadow-xs'
-                      : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666]'
+                  disabled={isOptDisabled}
+                  onClick={() => !isOptDisabled && handleSelect(opt.value)}
+                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all ${
+                    isOptDisabled
+                      ? 'bg-slate-100/80 text-slate-400 cursor-not-allowed opacity-65'
+                      : isSelected
+                      ? 'bg-[#E8F8F0] text-[#036666] font-bold border border-[#A3E8C3] shadow-xs cursor-pointer'
+                      : 'text-slate-700 hover:bg-[#F0FAF5] hover:text-[#036666] cursor-pointer'
                   }`}
                 >
                   <div className="flex-1 min-w-0 pr-2 truncate">

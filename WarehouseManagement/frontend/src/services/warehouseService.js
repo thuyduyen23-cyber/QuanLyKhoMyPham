@@ -112,7 +112,7 @@ function syncCategoriesAndClassifyProducts(catList, prodList) {
     if (!p.status) p.status = 'ACTIVE';
     const text = norm(`${p.productName || ''} ${p.sku || ''}`);
 
-    // Bổ sung brand nếu sản phẩm cũ chưa có brand
+    // Bổ sung brand & supplierId chuẩn xác nếu sản phẩm cũ chưa có brand hoặc supplierId
     if (!p.brand || p.brand === 'Khác') {
       if (text.includes('la roche')) p.brand = 'La Roche-Posay';
       else if (text.includes('cerave')) p.brand = 'CeraVe';
@@ -125,6 +125,22 @@ function syncCategoriesAndClassifyProducts(catList, prodList) {
       else if (text.includes('innisfree')) p.brand = 'Innisfree';
       else if (text.includes('cocoon')) p.brand = 'Cocoon';
       else if (text.includes('chanel')) p.brand = 'Chanel';
+    }
+    if (!p.supplierId) {
+      const bLower = (p.brand || '').toLowerCase();
+      if (bLower.includes('la roche') || bLower.includes('cerave') || bLower.includes('bioderma') || bLower.includes('avene')) {
+        p.supplierId = 1;
+        p.supplierName = "L'Oréal Việt Nam - Phân phối chính hãng";
+      } else if (bLower.includes('shiseido') || bLower.includes('anessa') || bLower.includes('chanel')) {
+        p.supplierId = 2;
+        p.supplierName = "Tập đoàn Mỹ phẩm Shiseido Việt Nam";
+      } else if (bLower.includes('innisfree') || bLower.includes('laneige') || bLower.includes('mac') || bLower.includes('estée') || bLower.includes('estee')) {
+        p.supplierId = 3;
+        p.supplierName = "AmorePacific Vietnam (Innisfree, Laneige)";
+      } else if (bLower.includes('cocoon') || bLower.includes('simple')) {
+        p.supplierId = 4;
+        p.supplierName = "Công ty Cổ phần Mỹ phẩm Cocoon Việt Nam";
+      }
     }
 
     const currentCat = categories.find(c =>
@@ -389,8 +405,8 @@ export const warehouseService = {
       const totalInventoryValue = localProducts.reduce((sum, p) => sum + (p.stockQuantity || 0) * (p.importPrice || 0), 0);
       const lowStockCount = localProducts.filter(p => p.status === 'ACTIVE' && p.stockQuantity <= (p.minStock || 10)).length;
       
-      const expiringSoonCount = localBatches.filter(b => b.expiryStatus === 'EXPIRING_SOON').length;
-      const expiredCount = localBatches.filter(b => b.expiryStatus === 'EXPIRED').length;
+      const expiringSoonCount = localBatches.filter(b => (Number(b.quantity) || 0) > 0 && b.expiryStatus === 'EXPIRING_SOON').length;
+      const expiredCount = localBatches.filter(b => (Number(b.quantity) || 0) > 0 && b.expiryStatus === 'EXPIRED').length;
 
       const synced = syncCategoriesAndClassifyProducts(localCategories, localProducts);
       localCategories = synced.categories;
@@ -764,7 +780,9 @@ export const warehouseService = {
       const savedCodes = getLocalData('mock_cosmetic_used_batch_codes', []);
       const allUsed = Array.from(new Set([...savedCodes, ...Array.from(seenCodes)]));
       setLocalData('mock_cosmetic_used_batch_codes', allUsed);
-      const enriched = merged.map(enrichBatch);
+      const enriched = merged
+        .filter(b => (Number(b.quantity) || 0) > 0)
+        .map(enrichBatch);
       return { batches: enriched, isLive: true };
     } catch (err) {
       isBackendLive = false;
@@ -819,7 +837,9 @@ export const warehouseService = {
         setLocalData(MOCK_BATCHES_KEY, localBatches);
       }
 
-      const enriched = localBatches.map(enrichBatch);
+      const enriched = localBatches
+        .filter(b => (Number(b.quantity) || 0) > 0)
+        .map(enrichBatch);
       return { batches: enriched, isLive: false };
     }
   },
@@ -1183,7 +1203,7 @@ export const warehouseService = {
   },
 
   createExportTicket: async (ticketData, currentUser) => {
-    const syncLocalExportAllocation = () => {
+    const syncLocalExportAllocation = (shouldCommit = true) => {
       // QUAN TRỌNG: Deep clone danh sách sản phẩm và lô hàng trước khi kiểm tra & phân bổ.
       // Nếu bất kỳ dòng nào trong phiếu xuất bị lỗi (ví dụ dòng 2 vượt tồn kho),
       // toàn bộ dữ liệu gốc localProducts và localBatches tuyệt đối không bị trừ!
@@ -1346,10 +1366,7 @@ export const warehouseService = {
         }
       }
 
-      // Chỉ khi TẤT CẢ các dòng đều hợp lệ thì mới chính thức ghi nhận trừ tồn kho vào localProducts và localBatches!
-      localProducts = clonedProducts;
-      localBatches = clonedBatches;
-
+      // Chỉ khi shouldCommit === true VÀ TẤT CẢ các dòng đều hợp lệ thì mới chính thức ghi nhận trừ tồn kho vào localProducts và localBatches!
       const branch = localBranches.find(b => b.branchId === Number(ticketData.branchId));
       const targetBranch = ticketData.targetBranchId ? localBranches.find(b => b.branchId === Number(ticketData.targetBranchId)) : null;
 
@@ -1370,30 +1387,37 @@ export const warehouseService = {
         details: formattedDetails,
       };
 
-      localExports.unshift(newTicket);
-      setLocalData(MOCK_EXPORTS_KEY, localExports);
-      setLocalData(MOCK_PRODUCTS_KEY, localProducts);
-      setLocalData(MOCK_BATCHES_KEY, localBatches);
+      if (shouldCommit) {
+        localProducts = clonedProducts;
+        localBatches = clonedBatches;
+        localExports.unshift(newTicket);
+        setLocalData(MOCK_EXPORTS_KEY, localExports);
+        setLocalData(MOCK_PRODUCTS_KEY, localProducts);
+        setLocalData(MOCK_BATCHES_KEY, localBatches);
+      }
       return newTicket;
     };
 
-    try {
-      const res = await api.post('/export-tickets', ticketData);
-      isBackendLive = true;
-      // Đồng bộ trừ tồn kho trên localBatches và bổ sung đúng NSX/HSD của từng lô đã chọn
+      // 1. KIỂM TRA TRƯỚC TOÀN BỘ CÁC DÒNG TRÊN BẢN SAO (clonedProducts, clonedBatches)
+      // Tuyệt đối không gọi API Backend hay ghi vào localStorage nếu bất kỳ dòng nào không đủ tồn kho lô!
+      const localNewTicket = syncLocalExportAllocation(false);
+
       try {
-        const localSaved = syncLocalExportAllocation();
+        const res = await api.post('/export-tickets', ticketData);
+        isBackendLive = true;
+        // Backend thành công -> chính thức commit bản sao đã trừ kho vào localStorage
+        syncLocalExportAllocation(true);
         return {
           ...res,
-          details: localSaved.details
+          details: localNewTicket.details
         };
-      } catch (_) {
-        return res;
+      } catch (err) {
+        if (err.status === 400 || err.status === 404 || err.status === 409) {
+          throw new Error(err.message);
+        }
+        isBackendLive = false;
+        return syncLocalExportAllocation(true);
       }
-    } catch (err) {
-      isBackendLive = false;
-      return syncLocalExportAllocation();
-    }
   },
 
   // --- SUPPLIERS ---
