@@ -32,6 +32,7 @@ public class IBatchService implements BatchService {
     @Override
     public List<BatchResponse> getAllBatches() {
         return batchRepository.findAll().stream()
+                .filter(b -> b.getQuantity() != null && b.getQuantity() > 0)
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
@@ -41,6 +42,7 @@ public class IBatchService implements BatchService {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm id = " + productId));
         return batchRepository.findByProductOrderByExpiryDateAsc(product).stream()
+                .filter(b -> b.getQuantity() != null && b.getQuantity() > 0)
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }

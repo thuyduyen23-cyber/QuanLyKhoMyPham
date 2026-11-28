@@ -194,23 +194,35 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
 
   const handleSplitBatchLine = (idx, selectedBatch) => {
     const currentLine = details[idx];
-    const excessQty = Number(currentLine.quantity) - Number(selectedBatch.quantity);
+    const availForCurrentLine = Math.max(0, Number(selectedBatch.quantity) || 0);
+    const excessQty = Number(currentLine.quantity) - availForCurrentLine;
     if (excessQty <= 0) return;
 
     const next = [...details];
-    // Dòng hiện tại nhận đủ số lượng tồn khả dụng của lô này
+    // Dòng hiện tại nhận đúng số lượng tồn khả dụng còn lại của lô này
     next[idx] = {
       ...currentLine,
-      quantity: selectedBatch.quantity
+      quantity: availForCurrentLine
     };
 
-    // Tìm các lô hợp lệ tiếp theo có tồn kho của sản phẩm này
+    // Tính số lượng đã bị chọn tạm trên các dòng trong phiếu (sau khi đã cập nhật dòng idx)
+    const getTempRemainingForBatch = (b) => {
+      const used = next.reduce((sum, lineItem) => {
+        if (String(lineItem.batchId) === String(b.batchId)) {
+          return sum + (Number(lineItem.quantity) || 0);
+        }
+        return sum;
+      }, 0);
+      return Math.max(0, (Number(b.quantity) || 0) - used);
+    };
+
+    // Tìm các lô hợp lệ tiếp theo vẫn còn tồn tạm > 0 của sản phẩm này
     const candidateBatches = getValidBatchesForProduct(currentLine.productId, exportType, batches)
-      .filter(b => String(b.batchId) !== String(selectedBatch.batchId));
+      .filter(b => String(b.batchId) !== String(selectedBatch.batchId) && getTempRemainingForBatch(b) > 0);
 
     const nextBatch = candidateBatches[0];
 
-    // Thêm dòng mới cho số lượng còn lại
+    // Thêm dòng mới cho số lượng còn lại (gán tự động sang lô kế tiếp còn hàng)
     next.splice(idx + 1, 0, {
       productId: currentLine.productId,
       batchId: nextBatch ? nextBatch.batchId : '',
@@ -957,24 +969,6 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
             )}
           </div>
 
-          {exportType === 'DISPOSAL' && (
-            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>
-                <strong>Quy định Xuất hủy:</strong> Áp dụng cho các lô hàng <strong>cận date (&le; 90 ngày) hoặc đã quá hạn sử dụng</strong>. Đối với hàng bị hỏng / lỗi bao bì còn hạn dài, vui lòng chọn mục <strong>"Xuất trả NCC (Hàng hỏng / lỗi)"</strong>.
-              </span>
-            </div>
-          )}
-
-          {exportType === 'RETURN_SUPPLIER' && (
-            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center gap-2">
-              <Info className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
-                <strong>Quy định Xuất trả Nhà cung cấp:</strong> Dùng để xuất trả các sản phẩm <strong>bị hỏng / lỗi kỹ thuật</strong> (còn hạn an toàn) về cho nhà cung cấp. Các lô cận date hoặc quá hạn không được xuất kho mà chỉ được chọn <strong>"Xuất hủy lô"</strong>.
-              </span>
-            </div>
-          )}
-
           {exportType === 'TRANSFER' && (
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú điều phối luân chuyển</label>
@@ -1026,13 +1020,43 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                   : 0;
                 const isBatchOverQty = selectedBatch && Number(line.quantity) > remainingBatchQty;
 
+                // Hàm tính tồn kho tạm còn lại của 1 lô cho dòng idx (trừ đi số lượng đã chọn ở các dòng khác trên cùng phiếu)
+                const getBatchTempAvailForLine = (b) => {
+                  const usedOther = details.reduce((sum, other, oIdx) => {
+                    if (oIdx === idx) return sum;
+                    if (String(other.batchId) === String(b.batchId)) {
+                      return sum + (Number(other.quantity) || 0);
+                    }
+                    return sum;
+                  }, 0);
+                  return Math.max(0, (Number(b.quantity) || 0) - usedOther);
+                };
+
+                // Tổng số lượng sản phẩm này đã chọn ở các dòng khác
+                const prodUsedInOtherLines = details.reduce((sum, other, oIdx) => {
+                  if (oIdx === idx) return sum;
+                  if (Number(other.productId) === Number(line.productId)) {
+                    return sum + (Number(other.quantity) || 0);
+                  }
+                  return sum;
+                }, 0);
+                const totalValidProdQty = availableBatches.reduce((s, b) => s + (Number(b.quantity) || 0), 0);
+                const prodTempRemaining = Math.max(0, totalValidProdQty - prodUsedInOtherLines);
+
                 return (
                   <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2.5 items-end text-xs">
                     {/* Product */}
                     <div className="col-span-12 sm:col-span-4">
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
-                        Sản phẩm mỹ phẩm *
-                      </label>
+                      <div className="flex items-center justify-between mb-1 gap-1">
+                        <label className="block text-[11px] font-semibold text-slate-600 truncate whitespace-nowrap">
+                          Sản phẩm mỹ phẩm *
+                        </label>
+                        {prod && (
+                          <span className="text-[10px] font-bold text-[#036666] bg-[#E8F8F0] px-1.5 py-0.2 rounded border border-[#BDEFD4] shrink-0">
+                            Tồn lô: {prodTempRemaining} {prod.unit || ''} ({availableBatches.length} lô)
+                          </span>
+                        )}
+                      </div>
                       {(() => {
                         const activeSupplierIds = new Set(suppliers.filter(s => s.isActive !== false).map(s => Number(s.id)));
                         const activeBrandNames = new Set(
@@ -1050,11 +1074,28 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                           <CustomSelect
                             value={line.productId}
                             onChange={(val) => updateLine(idx, 'productId', val)}
-                            options={exportableProducts.map((p) => ({
-                              value: p.productId,
-                              label: `[${p.sku}] - ${p.productName}`,
-                              sublabel: `Giá vốn: ${formatVND(p.importPrice)} • Tồn kho: ${p.stockQuantity} ${p.unit || ''}`
-                            }))}
+                            options={exportableProducts.map((p) => {
+                              const pUsedOther = details.reduce((s, o, oIdx) => {
+                                if (oIdx === idx) return s;
+                                return Number(o.productId) === Number(p.productId) ? s + (Number(o.quantity) || 0) : s;
+                              }, 0);
+                              const pValidBatches = getValidBatchesForProduct(p.productId, exportType, batches);
+                              const pValidTotal = pValidBatches.reduce((s, b) => s + (Number(b.quantity) || 0), 0);
+                              const pTempLeft = Math.max(0, pValidTotal - pUsedOther);
+                              const isOutTemp = pValidTotal > 0 && pTempLeft <= 0 && Number(line.productId) !== Number(p.productId);
+                              const batchBreakdown = pValidBatches.length > 0
+                                ? pValidBatches.map(b => `${b.batchCode}: ${b.quantity}`).join(', ')
+                                : '0 lô';
+                              return {
+                                value: p.productId,
+                                label: `[${p.sku}] - ${p.productName}`,
+                                badge: `Tồn lô: ${pTempLeft} ${p.unit || ''}`,
+                                sublabel: pUsedOther > 0
+                                  ? `Tồn lô còn: ${pTempLeft}/${pValidTotal} ${p.unit || ''} (${batchBreakdown}) • Giá vốn: ${formatVND(p.importPrice)}`
+                                  : `Tồn lô: ${pValidTotal} ${p.unit || ''} (${batchBreakdown}) • Giá vốn: ${formatVND(p.importPrice)}`,
+                                disabled: isOutTemp
+                              };
+                            })}
                             placeholder="-- Chọn sản phẩm --"
                             rounded="rounded-xl"
                             buttonClassName="h-[38px] !py-0 px-3"
@@ -1066,19 +1107,46 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
 
                     {/* Batch Selection */}
                     <div className="col-span-12 sm:col-span-3">
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
-                        {exportType === 'DISPOSAL' ? 'Lô xuất hủy (Cận date/Quá hạn) *' : 'Lô xuất (Còn hạn an toàn) *'}
-                      </label>
+                      <div className="flex items-center justify-between mb-1 gap-1">
+                        <label className="block text-[11px] font-semibold text-slate-600 truncate whitespace-nowrap">
+                          {exportType === 'DISPOSAL' ? 'Lô xuất hủy (Cận date/Quá hạn) *' : 'Lô xuất (Còn hạn an toàn) *'}
+                        </label>
+                        {selectedBatch && (
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200 shrink-0">
+                            Tồn lô này: {remainingBatchQty} {prod?.unit || ''}
+                          </span>
+                        )}
+                      </div>
                       <CustomSelect
                         value={line.batchId}
                         onChange={(val) => updateLine(idx, 'batchId', val)}
                         options={[
-                          { value: '', label: exportType === 'DISPOSAL' ? 'Tự động lấy lô cận date / quá hạn' : 'Tự động phân bổ FEFO (Khuyên dùng)' },
-                          ...availableBatches.map(b => ({
-                            value: b.batchId,
-                            label: `${b.batchCode} (Tồn: ${b.quantity} ${prod?.unit || ''})`,
-                            sublabel: `HSD: ${b.expiryDate} (${getBatchDaysUntilExpiry(b) < 0 ? `Quá hạn ${Math.abs(getBatchDaysUntilExpiry(b))} ngày` : `Còn ${getBatchDaysUntilExpiry(b)} ngày`}) • Tồn: ${b.quantity}`
-                          }))
+                          {
+                            value: '',
+                            label: exportType === 'DISPOSAL'
+                              ? `Tự động lấy lô cận date / quá hạn (Tồn lô: ${prodTempRemaining} ${prod?.unit || ''})`
+                              : `Tự động phân bổ FEFO (Tồn lô: ${prodTempRemaining} ${prod?.unit || ''})`,
+                            sublabel: availableBatches.length > 0
+                              ? `Các lô khả dụng (${availableBatches.length} lô): ${availableBatches.map(b => `${b.batchCode} (${getBatchTempAvailForLine(b)})`).join(' • ')}`
+                              : 'Không có lô khả dụng'
+                          },
+                          ...availableBatches.map(b => {
+                            const tempLeft = getBatchTempAvailForLine(b);
+                            const usedOther = Math.max(0, (Number(b.quantity) || 0) - tempLeft);
+                            const isDepletedInOtherLine = tempLeft <= 0;
+                            return {
+                              value: b.batchId,
+                              label: isDepletedInOtherLine
+                                ? `${b.batchCode} (Đã chọn hết ${b.quantity} ${prod?.unit || ''} ở dòng trên)`
+                                : usedOther > 0
+                                ? `${b.batchCode} (Tồn lô còn: ${tempLeft}/${b.quantity} ${prod?.unit || ''})`
+                                : `${b.batchCode} (Tồn lô: ${b.quantity} ${prod?.unit || ''})`,
+                              sublabel: isDepletedInOtherLine
+                                ? `HSD: ${b.expiryDate} • Đã phân bổ hết trên phiếu này`
+                                : `HSD: ${b.expiryDate} (${getBatchDaysUntilExpiry(b) < 0 ? `Quá hạn ${Math.abs(getBatchDaysUntilExpiry(b))} ngày` : `Còn ${getBatchDaysUntilExpiry(b)} ngày`}) • Tồn lô: ${tempLeft} ${prod?.unit || ''}`,
+                              disabled: isDepletedInOtherLine
+                            };
+                          })
                         ]}
                         placeholder="Chọn lô xuất..."
                         rounded="rounded-xl"

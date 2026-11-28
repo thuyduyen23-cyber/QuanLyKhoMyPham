@@ -163,12 +163,16 @@ public class IExportTicketService implements ExportTicketService {
             BigDecimal exportPrice = product.getImportPrice() != null ? product.getImportPrice() : (line.getUnitPrice() != null ? line.getUnitPrice() : BigDecimal.ZERO);
 
             Batch matchedSpecificBatch = null;
-            if (line.getBatchId() != null || (line.getBatchCode() != null && !line.getBatchCode().isBlank())) {
+            boolean hasSpecificBatchRequest = line.getBatchId() != null || (line.getBatchCode() != null && !line.getBatchCode().isBlank());
+            if (hasSpecificBatchRequest) {
                 matchedSpecificBatch = availableBatches.stream()
                         .filter(b -> (line.getBatchId() != null && b.getBatchId().equals(line.getBatchId()))
                                 || (line.getBatchCode() != null && b.getBatchCode() != null && b.getBatchCode().equalsIgnoreCase(line.getBatchCode().trim())))
                         .findFirst()
                         .orElse(null);
+                if (matchedSpecificBatch == null) {
+                    throw new BadRequestException("Lô hàng đã chọn không còn đủ tồn kho khả dụng (hoặc đã được chọn hết ở dòng trên)!");
+                }
             }
 
             if (matchedSpecificBatch != null) {

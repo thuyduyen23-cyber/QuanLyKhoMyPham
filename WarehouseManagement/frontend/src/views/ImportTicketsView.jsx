@@ -46,7 +46,52 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
   const [supplierId, setSupplierId] = useState('');
   const [notes, setNotes] = useState('');
   const [modalBrandFilter, setModalBrandFilter] = useState('ALL');
-  const [modalCategoryFilter, setModalCategoryFilter] = useState('ALL');
+  const [modalCategoryFilter, setModalCategoryFilter] = useState('');
+
+  // Kiểm tra sản phẩm có thuộc Nhà cung cấp đang chọn không
+  const isProductOfSupplier = (p, targetSupId, brandList = brands) => {
+    if (!targetSupId) return false;
+    const supIdNum = Number(targetSupId);
+    if (p.supplierId && Number(p.supplierId) === supIdNum) return true;
+    const supBrandNames = new Set(
+      (brandList || [])
+        .filter(b => Number(b.supplierId) === supIdNum)
+        .map(b => (b.brandName || '').trim().toLowerCase())
+    );
+    const pBrand = (p.brand || '').trim().toLowerCase();
+    if (pBrand && supBrandNames.has(pBrand)) return true;
+    // Fallback ánh xạ thương hiệu chuẩn theo nhà phân phối nếu thương hiệu chưa gắn supplierId
+    if (!p.supplierId && pBrand) {
+      if (supIdNum === 1 && (pBrand.includes('la roche') || pBrand.includes('cerave') || pBrand.includes('bioderma') || pBrand.includes('avene'))) return true;
+      if (supIdNum === 2 && (pBrand.includes('shiseido') || pBrand.includes('anessa') || pBrand.includes('chanel'))) return true;
+      if (supIdNum === 3 && (pBrand.includes('innisfree') || pBrand.includes('laneige') || pBrand.includes('m.a.c') || pBrand.includes('mac') || pBrand.includes('estée') || pBrand.includes('estee'))) return true;
+      if (supIdNum === 4 && (pBrand.includes('cocoon') || pBrand.includes('simple'))) return true;
+    }
+    return false;
+  };
+
+  // Kiểm tra sản phẩm có thuộc Ngành hàng / Danh mục đang chọn không (bao gồm cả danh mục con nếu chọn Ngành hàng cấp 1)
+  const isProductInSelectedCategory = (p, targetCatId, catList = categories) => {
+    if (!targetCatId || targetCatId === 'ALL') return false;
+    const idNum = Number(targetCatId);
+    if (Number(p.categoryId) === idNum || Number(p.parentCategoryId) === idNum) return true;
+    const subCatIds = (catList || [])
+      .filter(sc => sc.parentId != null && Number(sc.parentId) === idNum)
+      .map(sc => Number(sc.categoryId));
+    return subCatIds.includes(Number(p.categoryId));
+  };
+
+  // Lọc danh sách sản phẩm thỏa mãn ĐỒNG THỜI cả Nhà cung cấp + Ngành hàng (+ Thương hiệu nếu có lọc)
+  const getStrictAvailableProducts = (supId = supplierId, catId = modalCategoryFilter, brandFilter = modalBrandFilter) => {
+    if (!supId || !catId || catId === 'ALL') return [];
+    return products.filter(p => {
+      if (p.status === 'INACTIVE' || p.status === 'DISCONTINUED') return false;
+      if (!isProductOfSupplier(p, supId)) return false;
+      if (!isProductInSelectedCategory(p, catId)) return false;
+      if (brandFilter && brandFilter !== 'ALL' && (p.brand || '').toLowerCase() !== brandFilter.toLowerCase()) return false;
+      return true;
+    });
+  };
 
   const getTodayLocalStr = () => {
     const now = new Date();
@@ -158,44 +203,31 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
   const openCreateModal = () => {
     setErrorMsg('');
     setNotes('');
+    setSupplierId('');
     setModalBrandFilter('ALL');
-    setModalCategoryFilter('ALL');
-    const activeSuppliers = suppliers.filter(s => s.isActive !== false);
-    if (activeSuppliers.length > 0) {
-      const currentValid = activeSuppliers.some(s => Number(s.id) === Number(supplierId));
-      if (!supplierId || !currentValid) {
-        setSupplierId(activeSuppliers[0].id);
-      }
-    } else {
-      setSupplierId('');
-    }
-    const activeProducts = products.filter(p => p.status !== 'INACTIVE' && p.status !== 'DISCONTINUED');
-    const firstProd = activeProducts[0] || products[0];
+    setModalCategoryFilter('');
     const nextCode = generateNextBatchCode(batches, tickets, []);
     setDetails([
       {
-        productId: firstProd ? firstProd.productId : '',
+        productId: '',
         batchCode: nextCode,
         manufactureDate: '',
         minExpiryDate: '',
         expiryDate: '',
         quantity: 50,
-        unitPrice: firstProd ? (firstProd.importPrice || 100000) : 100000
+        unitPrice: 100000
       }
     ]);
     setIsModalOpen(true);
   };
 
   const addLine = () => {
-    const activeSupplierIds = new Set(suppliers.filter(s => s.isActive !== false).map(s => Number(s.id)));
-    const available = products.filter(p => {
-      if (p.status === 'INACTIVE' || p.status === 'DISCONTINUED') return false;
-      if (p.supplierId && suppliers.length > 0 && !activeSupplierIds.has(Number(p.supplierId))) return false;
-      const matchBrand = modalBrandFilter === 'ALL' || p.brand === modalBrandFilter;
-      const matchCat = modalCategoryFilter === 'ALL' || String(p.categoryId) === String(modalCategoryFilter) || String(p.parentCategoryId) === String(modalCategoryFilter);
-      return matchBrand && matchCat;
-    });
-    const firstProd = available.length > 0 ? available[0] : products.find(p => p.status !== 'INACTIVE');
+    if (!supplierId || !modalCategoryFilter) {
+      setErrorMsg('Vui lòng chọn đầy đủ 1. Nhà cung cấp và 2. Ngành hàng / Danh mục trước khi thêm dòng sản phẩm nhập kho!');
+      return;
+    }
+    const available = getStrictAvailableProducts(supplierId, modalCategoryFilter, modalBrandFilter);
+    const firstProd = available.length > 0 ? available[0] : null;
     const nextCode = generateNextBatchCode(batches, tickets, details);
 
     setDetails([
@@ -270,7 +302,10 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
     setSuccessNotice('');
     try {
       if (!supplierId) {
-        throw new Error('Vui lòng chọn Nhà cung cấp trước khi lập phiếu nhập kho!');
+        throw new Error('Vui lòng chọn 1. Nhà cung cấp trước khi lập phiếu nhập kho!');
+      }
+      if (!modalCategoryFilter || modalCategoryFilter === 'ALL') {
+        throw new Error('Vui lòng chọn 2. Ngành hàng / Danh mục sản phẩm trước khi lập phiếu nhập kho!');
       }
       if (!details || details.length === 0) {
         throw new Error('Phiếu nhập kho phải có ít nhất 1 dòng sản phẩm!');
@@ -284,7 +319,16 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
       for (let i = 0; i < details.length; i++) {
         const d = details[i];
         if (!d.productId) {
-          throw new Error(`Dòng ${i + 1}: Vui lòng chọn Sản phẩm mỹ phẩm!`);
+          throw new Error(`Dòng ${i + 1}: Vui lòng chọn Sản phẩm mỹ phẩm thuộc Nhà cung cấp và Ngành hàng đã chọn!`);
+        }
+        const selectedProd = products.find(p => Number(p.productId) === Number(d.productId));
+        if (selectedProd) {
+          if (!isProductOfSupplier(selectedProd, supplierId)) {
+            throw new Error(`Dòng ${i + 1}: Sản phẩm "${selectedProd.productName}" không thuộc Nhà cung cấp đã chọn!`);
+          }
+          if (!isProductInSelectedCategory(selectedProd, modalCategoryFilter)) {
+            throw new Error(`Dòng ${i + 1}: Sản phẩm "${selectedProd.productName}" không thuộc Ngành hàng / Danh mục đã chọn!`);
+          }
         }
 
         const code = (d.batchCode || '').trim().toUpperCase();
@@ -764,64 +808,139 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
             </div>
           )}
 
-          {/* Bộ lọc liên hoàn: Nhà cung cấp -> Brand -> Danh mục (Chỉ hiển thị NCC đang hợp tác, ẩn NCC đã ngừng nhập) */}
-          <div className="p-3.5 bg-gradient-to-r from-[#F0FAF5] to-emerald-50 rounded-2xl border border-[#BDEFD4] grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-[#036666] mb-1">1. Nhà cung cấp *</label>
-              <CustomSelect
-                value={supplierId}
-                onChange={(val) => {
-                  setSupplierId(val);
-                  setModalBrandFilter('ALL');
-                }}
-                options={suppliers
-                  .filter((s) => s.isActive !== false)
-                  .map((s) => ({ value: s.id, label: s.name, sublabel: s.supplierCode }))}
-                placeholder="-- Chọn nhà cung cấp đang hợp tác --"
-                required={true}
-                rounded="rounded-xl"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-[#036666] mb-1">2. Lọc Thương hiệu (Brand)</label>
-              {(() => {
-                const activeSupplierIds = new Set(suppliers.filter(s => s.isActive !== false).map(s => Number(s.id)));
-                const supplierBrands = supplierId
-                  ? brands.filter(b => Number(b.supplierId) === Number(supplierId))
-                  : brands.filter(b => !b.supplierId || activeSupplierIds.has(Number(b.supplierId)));
-                const brandNames = supplierBrands.length > 0
-                  ? supplierBrands.map(b => b.brandName)
-                  : [...new Set(products.filter(p => p.status !== 'INACTIVE').map(p => p.brand).filter(Boolean))];
-                return (
-                  <CustomSelect
-                    value={modalBrandFilter}
-                    onChange={(val) => setModalBrandFilter(val)}
-                    options={[
-                      { value: 'ALL', label: 'Tất cả thương hiệu của NCC' },
-                      ...brandNames.map(b => ({ value: b, label: b }))
-                    ]}
-                    placeholder="-- Tất cả thương hiệu --"
-                    rounded="rounded-xl"
-                  />
-                );
-              })()}
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-[#036666] mb-1">3. Lọc Danh mục sản phẩm</label>
-              <CustomSelect
-                value={modalCategoryFilter}
-                onChange={(val) => setModalCategoryFilter(val)}
-                options={[
-                  { value: 'ALL', label: 'Tất cả danh mục' },
-                  ...categories.map(c => ({
-                    value: c.categoryId,
-                    label: c.parentName ? `${c.parentName} ➜ ${c.categoryName}` : c.categoryName,
-                    sublabel: c.categoryCode
-                  }))
-                ]}
-                placeholder="-- Tất cả danh mục --"
-                rounded="rounded-xl"
-              />
+          {/* Bộ lọc liên hoàn BẮT BUỘC: 1. Nhà cung cấp -> 2. Ngành hàng / Danh mục -> 3. Thương hiệu */}
+          <div className="p-3.5 bg-gradient-to-r from-[#F0FAF5] to-emerald-50 rounded-2xl border border-[#BDEFD4] space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#036666] mb-1">
+                  1. Chọn Nhà cung cấp <span className="text-rose-500">*</span>
+                </label>
+                <CustomSelect
+                  value={supplierId}
+                  onChange={(val) => {
+                    setSupplierId(val);
+                    setModalBrandFilter('ALL');
+                    // Tự động chọn ngành hàng đầu tiên mà Nhà cung cấp này đang cung cấp (hoặc bắt người dùng chọn lại nếu ngành hàng cũ không có SP của NCC này)
+                    const nextAvailable = getStrictAvailableProducts(val, modalCategoryFilter, 'ALL');
+                    if (modalCategoryFilter && nextAvailable.length > 0) {
+                      setDetails(prev => prev.map((line, idx) => ({
+                        ...line,
+                        productId: nextAvailable[idx % nextAvailable.length].productId,
+                        unitPrice: nextAvailable[idx % nextAvailable.length].importPrice || 100000
+                      })));
+                    } else {
+                      setDetails(prev => prev.map(line => ({ ...line, productId: '' })));
+                    }
+                  }}
+                  options={suppliers
+                    .filter((s) => s.isActive !== false)
+                    .map((s) => ({ value: s.id, label: s.name, sublabel: s.supplierCode }))}
+                  placeholder="-- Bắt buộc chọn Nhà cung cấp --"
+                  required={true}
+                  rounded="rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#036666] mb-1">
+                  2. Chọn Ngành hàng / Danh mục <span className="text-rose-500">*</span>
+                </label>
+                {(() => {
+                  // Danh sách các ngành hàng & danh mục kèm số lượng sản phẩm thuộc Nhà cung cấp đã chọn
+                  const parentCats = categories.filter(c => !c.parentId);
+                  const subCats = categories.filter(c => c.parentId != null);
+                  const orderedCats = [];
+                  parentCats.forEach(parent => {
+                    const pCount = supplierId
+                      ? products.filter(p => p.status !== 'INACTIVE' && isProductOfSupplier(p, supplierId) && isProductInSelectedCategory(p, parent.categoryId)).length
+                      : 0;
+                    orderedCats.push({
+                      value: parent.categoryId,
+                      label: `📂 ${parent.categoryName} (${pCount} SP của NCC)`,
+                      sublabel: pCount > 0 ? `Có ${pCount} sản phẩm thuộc nhà cung cấp này` : 'Nhà cung cấp này chưa có sản phẩm thuộc ngành hàng này',
+                      group: 'Ngành hàng chính (Cấp 1)',
+                      disabled: Boolean(supplierId && pCount === 0)
+                    });
+                    subCats
+                      .filter(sc => Number(sc.parentId) === Number(parent.categoryId))
+                      .forEach(sc => {
+                        const scCount = supplierId
+                          ? products.filter(p => p.status !== 'INACTIVE' && isProductOfSupplier(p, supplierId) && isProductInSelectedCategory(p, sc.categoryId)).length
+                          : 0;
+                        orderedCats.push({
+                          value: sc.categoryId,
+                          label: `↳ ${sc.categoryName} (${scCount} SP)`,
+                          sublabel: `${parent.categoryName}`,
+                          group: `Danh mục thuộc: ${parent.categoryName}`,
+                          disabled: Boolean(supplierId && scCount === 0)
+                        });
+                      });
+                  });
+
+                  return (
+                    <CustomSelect
+                      value={modalCategoryFilter}
+                      disabled={!supplierId}
+                      onChange={(val) => {
+                        setModalCategoryFilter(val);
+                        const nextAvailable = getStrictAvailableProducts(supplierId, val, modalBrandFilter);
+                        if (nextAvailable.length > 0) {
+                          setDetails(prev => prev.map((line, idx) => ({
+                            ...line,
+                            productId: nextAvailable[idx % nextAvailable.length].productId,
+                            unitPrice: nextAvailable[idx % nextAvailable.length].importPrice || 100000
+                          })));
+                        } else {
+                          setDetails(prev => prev.map(line => ({ ...line, productId: '' })));
+                        }
+                      }}
+                      options={orderedCats}
+                      placeholder={!supplierId ? '-- Chọn Nhà cung cấp trước --' : '-- Bắt buộc chọn Ngành hàng --'}
+                      required={true}
+                      rounded="rounded-xl"
+                      searchable={true}
+                    />
+                  );
+                })()}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#036666] mb-1">3. Lọc Thương hiệu của NCC</label>
+                {(() => {
+                  const supplierBrands = supplierId
+                    ? brands.filter(b => Number(b.supplierId) === Number(supplierId))
+                    : [];
+                  const brandNamesFromProducts = supplierId
+                    ? [...new Set(products.filter(p => p.status !== 'INACTIVE' && isProductOfSupplier(p, supplierId)).map(p => p.brand).filter(Boolean))]
+                    : [];
+                  const brandNames = [...new Set([...supplierBrands.map(b => b.brandName), ...brandNamesFromProducts])];
+                  return (
+                    <CustomSelect
+                      value={modalBrandFilter}
+                      disabled={!supplierId || !modalCategoryFilter}
+                      onChange={(val) => {
+                        setModalBrandFilter(val);
+                        const nextAvailable = getStrictAvailableProducts(supplierId, modalCategoryFilter, val);
+                        if (nextAvailable.length > 0) {
+                          setDetails(prev => prev.map((line, idx) => ({
+                            ...line,
+                            productId: nextAvailable[idx % nextAvailable.length].productId,
+                            unitPrice: nextAvailable[idx % nextAvailable.length].importPrice || 100000
+                          })));
+                        } else {
+                          setDetails(prev => prev.map(line => ({ ...line, productId: '' })));
+                        }
+                      }}
+                      options={[
+                        { value: 'ALL', label: 'Tất cả thương hiệu của NCC' },
+                        ...brandNames.map(b => ({ value: b, label: b }))
+                      ]}
+                      placeholder={!supplierId ? '-- Chọn NCC & Ngành hàng trước --' : '-- Tất cả thương hiệu --'}
+                      rounded="rounded-xl"
+                    />
+                  );
+                })()}
+              </div>
             </div>
           </div>
 
@@ -854,20 +973,10 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
 
             <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
               {details.map((line, idx) => {
-                const activeSupplierIds = new Set(suppliers.filter(s => s.isActive !== false).map(s => Number(s.id)));
-                const activeBrandNames = new Set(
-                  brands
-                    .filter(b => !b.supplierId || activeSupplierIds.has(Number(b.supplierId)))
-                    .map(b => (b.brandName || '').toLowerCase())
-                );
-                const availableForLine = products.filter(p => {
-                  if (p.status === 'INACTIVE' || p.status === 'DISCONTINUED') return false;
-                  if (p.supplierId && suppliers.length > 0 && !activeSupplierIds.has(Number(p.supplierId))) return false;
-                  if (p.brand && brands.length > 0 && !activeBrandNames.has(p.brand.toLowerCase())) return false;
-                  const matchBrand = modalBrandFilter === 'ALL' || p.brand === modalBrandFilter;
-                  const matchCat = modalCategoryFilter === 'ALL' || String(p.categoryId) === String(modalCategoryFilter) || String(p.parentCategoryId) === String(modalCategoryFilter);
-                  return matchBrand && matchCat;
-                });
+                const isReadyToPickProduct = Boolean(supplierId && modalCategoryFilter && modalCategoryFilter !== 'ALL');
+                const availableForLine = isReadyToPickProduct
+                  ? getStrictAvailableProducts(supplierId, modalCategoryFilter, modalBrandFilter)
+                  : [];
 
                 return (
                   <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-12 gap-2.5 items-end text-xs">
@@ -878,13 +987,22 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                       </label>
                       <CustomSelect
                         value={line.productId}
+                        disabled={!isReadyToPickProduct || availableForLine.length === 0}
                         onChange={(val) => updateLine(idx, 'productId', val)}
                         options={availableForLine.map((p) => ({
                           value: p.productId,
                           label: p.productName,
                           sublabel: `${p.brand ? `[${p.brand}] ` : ''}Mã: ${p.sku} • Giá vốn: ${formatVND(p.importPrice)} • Tồn: ${p.stockQuantity || 0} ${p.unit || ''}`
                         }))}
-                        placeholder="-- Chọn sản phẩm --"
+                        placeholder={
+                          !supplierId
+                            ? '-- Chọn NCC ở mục 1 trước --'
+                            : !modalCategoryFilter
+                            ? '-- Chọn Ngành hàng ở mục 2 trước --'
+                            : availableForLine.length === 0
+                            ? '-- Không có SP khớp NCC & Ngành hàng --'
+                            : '-- Chọn sản phẩm --'
+                        }
                         rounded="rounded-xl"
                         buttonClassName="h-[38px] !py-0 px-3"
                         searchable={true}
@@ -972,7 +1090,7 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                     {/* Unit Price & Delete Button */}
                     <div className="col-span-8 sm:col-span-2">
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate whitespace-nowrap">
-                        Đơn giá (Max 10Tr) *
+                        Đơn giá (VNĐ) *
                       </label>
                       <div className="flex items-center gap-1.5">
                         <input
