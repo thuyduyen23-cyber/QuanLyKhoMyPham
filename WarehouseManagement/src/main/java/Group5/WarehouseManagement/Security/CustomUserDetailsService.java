@@ -25,10 +25,15 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy tài khoản: " + username));
 
         String role = user.getRole() == null ? "STAFF" : user.getRole().trim().toUpperCase();
+        boolean enabled = user.getIsActive() == null || user.getIsActive();
 
         return new org.springframework.security.core.userdetails.User(
                 user.getUsername(),
                 user.getPassword(),
+                enabled,
+                true,
+                true,
+                enabled,
                 List.of(new SimpleGrantedAuthority("ROLE_" + role)));
     }
 }

@@ -201,6 +201,7 @@ export default function UsersView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [branchFilter, setBranchFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ACTIVE'); // ACTIVE (ẩn nhân viên nghỉ việc/đã khóa), ALL, LOCKED
 
   // Modal cấp tài khoản mới (Thêm user)
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -569,17 +570,33 @@ export default function UsersView() {
     }
   };
 
-  // --- XÓA USER ---
+  // --- KHÓA / MỞ KHÓA TÀI KHOẢN & ẨN NHÂN VIÊN NGHỈ VIỆC (BẢO TOÀN PHIẾU NHẬP XUẤT) ---
   const confirmDelete = async () => {
     if (!userToDelete) return;
+    if (userToDelete.role === 'ADMIN') {
+      alert('Tài khoản Quản trị viên (ADMIN) là cố định duy nhất, tuyệt đối không được khóa hoặc xóa!');
+      setUserToDelete(null);
+      return;
+    }
+    if (currentUser?.username === userToDelete.username) {
+      alert('Bạn không thể tự khóa hoặc xóa tài khoản của chính mình!');
+      setUserToDelete(null);
+      return;
+    }
     setDeleting(true);
     try {
-      await warehouseService.deleteUser(userToDelete.userId);
-      setUsers(prev => prev.filter(u => u.userId !== userToDelete.userId));
+      const isCurrentlyActive = userToDelete.active !== false && userToDelete.isActive !== false;
+      const nextActive = !isCurrentlyActive;
+      await warehouseService.toggleUserStatus(userToDelete.userId, nextActive, currentUser?.username);
+      await loadData();
       setUserToDelete(null);
-      showToast(`Đã thu hồi / xóa tài khoản thành công!`);
+      showToast(
+        nextActive
+          ? `Đã mở khóa và khôi phục quyền truy cập cho nhân viên @${userToDelete.username}!`
+          : `Đã khóa tài khoản & ẩn nhân viên @${userToDelete.username} (Nghỉ việc). Toàn bộ lịch sử phiếu nhập/xuất kho của nhân viên này vẫn được bảo toàn!`
+      );
     } catch (err) {
-      alert(err.message || 'Không thể xóa tài khoản');
+      alert(err.message || 'Không thể cập nhật trạng thái khóa tài khoản');
     } finally {
       setDeleting(false);
     }
@@ -610,6 +627,10 @@ export default function UsersView() {
 
   // Lọc danh sách
   const filteredUsers = users.filter(u => {
+    const isAct = u.role === 'ADMIN' ? true : (u.active !== false && u.isActive !== false);
+    if (statusFilter === 'ACTIVE' && !isAct) return false;
+    if (statusFilter === 'LOCKED' && isAct) return false;
+
     const q = searchQuery.toLowerCase().trim();
     const matchQuery = !q ||
       u.staffCode?.toLowerCase().includes(q) ||
@@ -626,8 +647,10 @@ export default function UsersView() {
   });
 
   const countAdmin = users.filter(u => u.role === 'ADMIN').length;
-  const countManager = users.filter(u => u.role === 'MANAGER').length;
-  const countStaff = users.filter(u => u.role === 'STAFF').length;
+  const countManager = users.filter(u => u.role === 'MANAGER' && (u.active !== false && u.isActive !== false)).length;
+  const countStaff = users.filter(u => u.role === 'STAFF' && (u.active !== false && u.isActive !== false)).length;
+  const countActiveUsers = users.filter(u => u.role === 'ADMIN' || (u.active !== false && u.isActive !== false)).length;
+  const countLockedUsers = users.filter(u => u.role !== 'ADMIN' && (u.active === false || u.isActive === false)).length;
 
   // Bảo vệ phân quyền: Nếu không phải ADMIN thì không hiển thị nội dung quản trị
   if (currentUser && currentUser.role !== 'ADMIN') {
@@ -742,7 +765,44 @@ export default function UsersView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-[170px]">
+          {/* Bộ lọc trạng thái làm việc: Đang làm việc (Ẩn nhân viên nghỉ) / Đã khóa (Nghỉ việc) / Tất cả */}
+          <div className="inline-flex items-center bg-slate-100 rounded-xl p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setStatusFilter('ACTIVE')}
+              className={`px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+                statusFilter === 'ACTIVE'
+                  ? 'bg-[#248277] text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Đang làm việc ({countActiveUsers})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('ALL')}
+              className={`px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+                statusFilter === 'ALL'
+                  ? 'bg-[#248277] text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tất cả ({users.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('LOCKED')}
+              className={`px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+                statusFilter === 'LOCKED'
+                  ? 'bg-rose-600 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Đã khóa / Nghỉ việc ({countLockedUsers})
+            </button>
+          </div>
+
+          <div className="min-w-[165px]">
             <CustomSelect
               value={roleFilter}
               onChange={setRoleFilter}
@@ -840,18 +900,21 @@ export default function UsersView() {
                   }
 
                   const isMe = currentUser?.username === u.username;
+                  const isLocked = u.role !== 'ADMIN' && (u.active === false || u.isActive === false);
 
                   return (
-                    <tr key={u.userId} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={u.userId} className={`transition-colors ${isLocked ? 'bg-slate-50/90 opacity-75' : 'hover:bg-slate-50/70'}`}>
                       {/* Cột 1: Thông tin họ tên & avatar */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center space-x-3">
-                          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#248277] to-[#88D4AB] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                          <div className={`w-9 h-9 rounded-xl text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm ${
+                            isLocked ? 'bg-slate-400' : 'bg-gradient-to-tr from-[#248277] to-[#88D4AB]'
+                          }`}>
                             {u.fullName?.charAt(0) || 'U'}
                           </div>
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-bold text-slate-900 text-sm">{u.fullName}</span>
+                              <span className={`font-bold text-sm ${isLocked ? 'text-slate-500 line-through' : 'text-slate-900'}`}>{u.fullName}</span>
                               {u.staffCode && (
                                 <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 bg-emerald-50 text-emerald-800 rounded border border-emerald-200">
                                   {u.staffCode}
@@ -860,6 +923,16 @@ export default function UsersView() {
                               {isMe && (
                                 <span className="text-[10px] font-bold px-1.5 py-0.2 bg-forest-100 text-forest-900 rounded">
                                   Tôi
+                                </span>
+                              )}
+                              {isLocked ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 bg-rose-50 text-rose-700 rounded-full border border-rose-200">
+                                  <Lock className="w-3 h-3" />
+                                  <span>Đã khóa (Nghỉ việc)</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
+                                  <span>Đang làm việc</span>
                                 </span>
                               )}
                             </div>
@@ -932,28 +1005,43 @@ export default function UsersView() {
                         </div>
                       </td>
 
-                      {/* Cột 5: THAO TÁC ADMIN (SỬA & XÓA) */}
+                      {/* Cột 5: THAO TÁC ADMIN (SỬA & KHÓA/ẨN TÀI KHOẢN NHÂN VIÊN NGHỈ VIỆC) */}
                       <td className="py-3.5 px-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">
                           {/* Nút Sửa (Edit User) */}
                           <button
                             onClick={() => openEditModal(u)}
-                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
                             title="Chỉnh sửa thông tin nhân sự"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
 
-                          {/* Nút Xóa (Delete User) */}
-                          {isMe ? (
-                            <span className="text-[10px] text-slate-400 italic px-1">Đang đăng nhập</span>
+                          {/* Chặn tuyệt đối không cho khóa/xóa tài khoản ADMIN và không cho tự khóa chính mình */}
+                          {u.role === 'ADMIN' || isMe ? (
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] text-emerald-800 font-bold bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg select-none"
+                              title="Tài khoản Quản trị viên tối cao cố định, không thể tự khóa hay xóa"
+                            >
+                              <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                              <span>Bảo vệ Admin</span>
+                            </span>
                           ) : (
                             <button
                               onClick={() => setUserToDelete(u)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                              title="Xóa / Thu hồi quyền tài khoản"
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1 cursor-pointer ${
+                                isLocked
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                              }`}
+                              title={
+                                isLocked
+                                  ? 'Mở khóa tài khoản để nhân viên đăng nhập trở lại'
+                                  : 'Khóa tài khoản & Ẩn nhân viên nghỉ việc (Bảo toàn phiếu nhập xuất)'
+                              }
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Lock className="w-3 h-3" />
+                              <span>{isLocked ? 'Mở khóa' : 'Khóa / Ẩn'}</span>
                             </button>
                           )}
                         </div>
@@ -1482,40 +1570,75 @@ export default function UsersView() {
         )}
       </Modal>
 
-      {/* MODAL 4: XÁC NHẬN XÓA / THU HỒI TÀI KHOẢN (XÓA USER) */}
+      {/* MODAL 4: XÁC NHẬN KHÓA / MỞ KHÓA TÀI KHOẢN & ẨN NHÂN VIÊN NGHỈ VIỆC (BẢO TOÀN PHIẾU NHẬP XUẤT) */}
       <Modal
         isOpen={!!userToDelete}
         onClose={() => setUserToDelete(null)}
-        title="Thu Hồi / Xóa Tài Khoản Nhân Viên"
-        subtitle="Hành động này sẽ hủy quyền truy cập vào kho của nhân sự này"
+        title={
+          userToDelete && (userToDelete.active === false || userToDelete.isActive === false)
+            ? 'Mở Khóa Tài Khoản Nhân Viên'
+            : 'Khóa Tài Khoản & Ẩn Nhân Viên Nghỉ Việc'
+        }
+        subtitle={
+          userToDelete && (userToDelete.active === false || userToDelete.isActive === false)
+            ? 'Khôi phục quyền đăng nhập và đưa nhân sự trở lại danh sách đang làm việc'
+            : 'Vô hiệu hóa đăng nhập và ẩn nhân sự khỏi danh sách làm việc mà vẫn bảo toàn dữ liệu các phiếu nhập xuất'
+        }
         maxWidth="max-w-md"
       >
-        {userToDelete && (
-          <div className="space-y-4">
-            <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600" />
-              <span>
-                Bạn có chắc chắn muốn xóa tài khoản <strong>@{userToDelete.username}</strong> ({userToDelete.fullName})?
-              </span>
-            </div>
+        {userToDelete && (() => {
+          const isCurrentlyLocked = userToDelete.active === false || userToDelete.isActive === false;
+          return (
+            <div className="space-y-4">
+              <div className={`p-3.5 rounded-xl text-xs flex items-start gap-2.5 border ${
+                isCurrentlyLocked
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
+              }`}>
+                <Lock className={`w-5 h-5 shrink-0 mt-0.5 ${isCurrentlyLocked ? 'text-emerald-600' : 'text-amber-600'}`} />
+                <div className="space-y-1">
+                  <p>
+                    {isCurrentlyLocked ? (
+                      <>Bạn có chắc muốn <strong>mở khóa tài khoản</strong> cho nhân viên <strong>{userToDelete.fullName}</strong> (<code>@{userToDelete.username}</code>)?</>
+                    ) : (
+                      <>Bạn có chắc muốn <strong>khóa tài khoản & ẩn nhân viên</strong> <strong>{userToDelete.fullName}</strong> (<code>@{userToDelete.username}</code>) do đã nghỉ việc?</>
+                    )}
+                  </p>
+                  {!isCurrentlyLocked && (
+                    <p className="text-[11px] opacity-90">
+                      • Nhân viên này sẽ không thể đăng nhập vào hệ thống nữa và được ẩn khỏi danh sách đang làm việc.<br />
+                      • Toàn bộ hồ sơ, mã nhân viên và lịch sử các phiếu nhập kho / xuất kho do nhân viên này lập vẫn được giữ nguyên 100% để đối chiếu.
+                    </p>
+                  )}
+                </div>
+              </div>
 
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                onClick={() => setUserToDelete(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
-              >
-                Hủy bỏ
-              </button>
-              <button
-                onClick={confirmDelete}
-                disabled={deleting}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow transition-colors disabled:opacity-50"
-              >
-                {deleting ? 'Đang xóa...' : 'Xác Nhận Xóa'}
-              </button>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  onClick={() => setUserToDelete(null)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  onClick={confirmDelete}
+                  disabled={deleting}
+                  className={`px-4 py-2 text-white text-xs font-bold rounded-xl shadow transition-colors disabled:opacity-50 cursor-pointer ${
+                    isCurrentlyLocked
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-amber-600 hover:bg-amber-700'
+                  }`}
+                >
+                  {deleting
+                    ? 'Đang xử lý...'
+                    : isCurrentlyLocked
+                    ? 'Xác Nhận Mở Khóa'
+                    : 'Xác Nhận Khóa & Ẩn NV'}
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </Modal>
     </div>
   );

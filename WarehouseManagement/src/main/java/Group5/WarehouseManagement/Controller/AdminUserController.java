@@ -65,6 +65,15 @@ public class AdminUserController {
         return ResponseEntity.ok(userService.changeRole(id, role));
     }
 
+    /** Khóa / Mở khóa tài khoản nhân viên (ẩn nhân viên nghỉ việc): PATCH /api/admin/users/5/status?active=false */
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<UserResponse> toggleStatus(
+            @PathVariable Long id,
+            @RequestParam(required = false) Boolean active,
+            Authentication authentication) {
+        return ResponseEntity.ok(userService.toggleStatus(id, active, authentication.getName()));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id, Authentication authentication) {
         userService.delete(id, authentication.getName());

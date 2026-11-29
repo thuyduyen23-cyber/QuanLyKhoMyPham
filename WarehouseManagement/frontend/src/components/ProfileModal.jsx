@@ -270,6 +270,13 @@ export default function ProfileModal({ isOpen, onClose }) {
           </span>
         </div>
 
+        <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex items-center gap-2">
+          <Lock className="w-3.5 h-3.5 text-[#248277] shrink-0" />
+          <span>
+            Bạn chỉ được phép cập nhật thông tin liên hệ cá nhân và mật khẩu. Quyền hạn vai trò, điểm kho và trạng thái khóa/mở tài khoản do <strong>Quản trị viên (ADMIN)</strong> điều chỉnh (không thể tự khóa hay xóa tài khoản của chính mình).
+          </span>
+        </div>
+
         {/* Khối Thông Tin Chỉnh Sửa Được */}
         <div className="space-y-3 pt-1">
           <h4 className="text-xs font-bold text-forest-950 uppercase tracking-wider flex items-center gap-1.5">

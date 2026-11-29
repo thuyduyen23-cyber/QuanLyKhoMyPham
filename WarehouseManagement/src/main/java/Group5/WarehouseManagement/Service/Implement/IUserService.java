@@ -158,7 +158,16 @@ public class IUserService implements UserService {
             throw new BadRequestException("Nhân sự vai trò " + newRole.name() + " bắt buộc phải được gán vào một chi nhánh/điểm kho cụ thể");
         }
 
+        // Tuyệt đối không cho phép khóa tài khoản ADMIN
+        if (Role.ADMIN.name().equalsIgnoreCase(user.getRole())
+                && (Boolean.FALSE.equals(req.getIsActive()) || Boolean.FALSE.equals(req.getActive()))) {
+            throw new BadRequestException("Không được phép khóa tài khoản Quản trị viên (ADMIN)!");
+        }
+
         userMapper.updateEntity(user, req, resolveBranch(req.getBranchId()));
+        if (Role.ADMIN.name().equalsIgnoreCase(user.getRole())) {
+            user.setIsActive(true);
+        }
         user.setRole(newRole.name());
         user.setStaffCode(resolveRoleStaffCode(newRole, req.getStaffCode(), user.getUserId()));
 
@@ -190,16 +199,36 @@ public class IUserService implements UserService {
 
     @Transactional
     @Override
+    public UserResponse toggleStatus(Long id, Boolean active, String currentUsername) {
+        User user = findUser(id);
+        if (user.getUsername().equalsIgnoreCase(currentUsername)) {
+            throw new BadRequestException("Bạn không thể tự khóa tài khoản của chính mình!");
+        }
+        if (Role.ADMIN.name().equalsIgnoreCase(user.getRole())) {
+            throw new BadRequestException("Tài khoản Quản trị viên (ADMIN) là cố định, không được phép khóa hoặc xóa!");
+        }
+        boolean currentActive = user.getIsActive() == null || user.getIsActive();
+        boolean nextActive = active != null ? active : !currentActive;
+        user.setIsActive(nextActive);
+        return userMapper.toResponse(userRepository.save(user));
+    }
+
+    @Transactional
+    @Override
     public void delete(Long id, String currentUsername) {
         User user = findUser(id);
 
-        if (user.getUsername().equals(currentUsername)) {
-            throw new BadRequestException("Bạn không thể tự xóa tài khoản của chính mình");
+        if (user.getUsername().equalsIgnoreCase(currentUsername)) {
+            throw new BadRequestException("Bạn không thể tự khóa hoặc xóa tài khoản của chính mình!");
         }
-        if (Role.ADMIN.name().equals(user.getRole())) {
-            ensureNotLastAdmin();
+        if (Role.ADMIN.name().equalsIgnoreCase(user.getRole())) {
+            throw new BadRequestException("Tài khoản Quản trị viên (ADMIN) không được phép khóa hoặc xóa!");
         }
-        userRepository.delete(user);
+        // Không xóa cứng để bảo toàn dữ liệu các phiếu nhập kho, xuất kho đã lập bởi nhân viên này;
+        // chuyển sang khóa tài khoản & ẩn nhân viên đã nghỉ việc.
+        boolean currentActive = user.getIsActive() == null || user.getIsActive();
+        user.setIsActive(!currentActive);
+        userRepository.save(user);
     }
 
     @Transactional
