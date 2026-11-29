@@ -53,6 +53,10 @@ public class User {
     @Column(name = "email", length = 100)
     private String email;
 
+    @Column(name = "is_active")
+    @Builder.Default
+    private Boolean isActive = true;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "branch_id")
     private Branch branch; // Nhân viên trực thuộc chi nhánh nào

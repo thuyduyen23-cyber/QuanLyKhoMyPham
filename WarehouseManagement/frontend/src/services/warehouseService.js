@@ -348,6 +348,10 @@ export const warehouseService = {
       const uname = (username || '').trim().toLowerCase();
       const foundUser = localUsers.find(u => (u.username || '').toLowerCase() === uname);
 
+      if (foundUser && (foundUser.active === false || foundUser.isActive === false)) {
+        throw new Error(`Tài khoản @${foundUser.username} đã bị khóa do nhân sự đã nghỉ việc! Vui lòng liên hệ Quản trị viên (ADMIN).`);
+      }
+
       const defaultPasswords = {
         admin: 'admin123',
         tiendat: 'tiendat123',
@@ -1756,6 +1760,9 @@ export const warehouseService = {
       });
 
       list.forEach((u) => {
+        const isAct = u.role === 'ADMIN' ? true : (u.active !== false && u.isActive !== false);
+        u.active = isAct;
+        u.isActive = isAct;
         if (!u.staffCode) {
           const prefix = getPrefix(u.role);
           let seq = 1;
@@ -1852,16 +1859,51 @@ export const warehouseService = {
     }
   },
 
-  deleteUser: async (userId) => {
+  deleteUser: async (userId, currentUsername) => {
+    return await warehouseService.toggleUserStatus(userId, undefined, currentUsername);
+  },
+
+  toggleUserStatus: async (userId, nextActiveState, currentUsername) => {
+    const targetLocal = localUsers.find(u => Number(u.userId) === Number(userId));
+    if (targetLocal) {
+      if (targetLocal.role === 'ADMIN') {
+        throw new Error("Tài khoản Quản trị viên (ADMIN) là cố định duy nhất, không được phép khóa hoặc xóa!");
+      }
+      if (currentUsername && targetLocal.username.toLowerCase() === currentUsername.toLowerCase()) {
+        throw new Error("Bạn không thể tự khóa hoặc xóa tài khoản của chính mình!");
+      }
+    }
+
     try {
-      const res = await api.del(`/admin/users/${userId}`);
+      const query = nextActiveState !== undefined ? `?active=${nextActiveState}` : '';
+      const res = await api.patch(`/admin/users/${userId}/status${query}`);
       isBackendLive = true;
+      if (targetLocal) {
+        const act = res?.isActive !== undefined ? res.isActive : (nextActiveState !== undefined ? nextActiveState : !targetLocal.active);
+        targetLocal.active = act;
+        targetLocal.isActive = act;
+        setLocalData(MOCK_USERS_KEY, localUsers);
+      }
       return res;
     } catch (err) {
+      if (err.status === 400 || err.status === 403) throw new Error(err.message);
       isBackendLive = false;
-      localUsers = localUsers.filter(u => u.userId !== Number(userId));
-      setLocalData(MOCK_USERS_KEY, localUsers);
-      return { success: true };
+      const idx = localUsers.findIndex(u => Number(u.userId) === Number(userId));
+      if (idx !== -1) {
+        if (localUsers[idx].role === 'ADMIN') {
+          throw new Error("Tài khoản Quản trị viên (ADMIN) là cố định duy nhất, không được phép khóa hoặc xóa!");
+        }
+        if (currentUsername && localUsers[idx].username.toLowerCase() === currentUsername.toLowerCase()) {
+          throw new Error("Bạn không thể tự khóa hoặc xóa tài khoản của chính mình!");
+        }
+        const curAct = localUsers[idx].active !== false && localUsers[idx].isActive !== false;
+        const nextAct = nextActiveState !== undefined ? Boolean(nextActiveState) : !curAct;
+        localUsers[idx].active = nextAct;
+        localUsers[idx].isActive = nextAct;
+        setLocalData(MOCK_USERS_KEY, localUsers);
+        return localUsers[idx];
+      }
+      throw new Error("Không tìm thấy nhân sự");
     }
   },
 
@@ -1925,6 +1967,13 @@ export const warehouseService = {
         }
 
         const branch = localBranches.find(b => b.branchId === Number(userData.branchId));
+        const isTargetAdmin = localUsers[idx].role === 'ADMIN';
+        if (isTargetAdmin && (userData.active === false || userData.isActive === false)) {
+          throw new Error("Không được phép khóa tài khoản Quản trị viên (ADMIN)!");
+        }
+        const nextActive = isTargetAdmin
+          ? true
+          : (userData.active !== undefined ? Boolean(userData.active) : (userData.isActive !== undefined ? Boolean(userData.isActive) : (localUsers[idx].active !== false)));
         localUsers[idx] = {
           ...localUsers[idx],
           staffCode: userData.staffCode !== undefined ? userData.staffCode.trim().toUpperCase() : localUsers[idx].staffCode,
@@ -1935,7 +1984,10 @@ export const warehouseService = {
           email: userData.email !== undefined ? userData.email : localUsers[idx].email,
           role: userData.role || localUsers[idx].role,
           branchId: userData.branchId ? Number(userData.branchId) : localUsers[idx].branchId,
-          branchName: branch ? branch.branchName : localUsers[idx].branchName
+          branchName: branch ? branch.branchName : localUsers[idx].branchName,
+          active: nextActive,
+          isActive: nextActive,
+          ...(userData.password ? { password: userData.password } : {})
         };
         setLocalData(MOCK_USERS_KEY, localUsers);
         return localUsers[idx];

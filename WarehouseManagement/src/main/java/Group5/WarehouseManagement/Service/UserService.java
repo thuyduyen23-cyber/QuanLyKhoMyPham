@@ -25,6 +25,9 @@ public interface UserService {
     /** Cập nhật thông tin của chính mình (Họ tên, SĐT, CCCD, Email, Mật khẩu nếu có). */
     UserResponse updateProfile(String username, Group5.WarehouseManagement.DTO.Request.ProfileUpdateRequest request);
 
-    /** @param currentUsername tài khoản đang thao tác, dùng để chặn tự xóa chính mình. */
+    /** Khóa hoặc Mở khóa tài khoản nhân viên (ẩn nhân viên nghỉ việc, bảo toàn phiếu nhập xuất). */
+    UserResponse toggleStatus(Long id, Boolean active, String currentUsername);
+
+    /** @param currentUsername tài khoản đang thao tác, dùng để chặn tự khóa/xóa chính mình. */
     void delete(Long id, String currentUsername);
 }

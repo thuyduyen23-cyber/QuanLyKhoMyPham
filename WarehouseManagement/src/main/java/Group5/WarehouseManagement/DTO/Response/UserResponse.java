@@ -27,4 +27,6 @@ public class UserResponse {
     private String email;
     private Long branchId;
     private String branchName;
+    private Boolean isActive;
+    private Boolean active;
 }

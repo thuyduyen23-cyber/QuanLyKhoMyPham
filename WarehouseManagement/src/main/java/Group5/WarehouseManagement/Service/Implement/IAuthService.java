@@ -28,12 +28,17 @@ public class IAuthService implements AuthService {
     @Transactional(readOnly = true)
     @Override
     public LoginResponse login(LoginRequest req) {
+        User user = userRepository.findByUsername(req.getUsername().trim())
+                .orElseThrow(() -> new Group5.WarehouseManagement.Exception.BadRequestException("Tài khoản hoặc mật khẩu không chính xác"));
+
+        if (Boolean.FALSE.equals(user.getIsActive())) {
+            throw new Group5.WarehouseManagement.Exception.BadRequestException(
+                    "Tài khoản @" + user.getUsername() + " đã bị khóa do nhân sự đã nghỉ việc! Vui lòng liên hệ Quản trị viên (ADMIN).");
+        }
+
         // Sai tài khoản/mật khẩu -> BadCredentialsException -> GlobalExceptionHandler trả 401
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(req.getUsername().trim(), req.getPassword()));
-
-        User user = userRepository.findByUsername(req.getUsername().trim())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản"));
 
         return LoginResponse.builder()
                 .token(jwtUtil.generateToken(user.getUsername(), user.getRole()))

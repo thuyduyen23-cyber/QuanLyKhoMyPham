@@ -20,6 +20,7 @@ public class UserMapper {
                 .phoneNumber(req.getPhoneNumber())
                 .citizenId(req.getCitizenId())
                 .email(req.getEmail())
+                .isActive(true)
                 .branch(branch)
                 .build();
     }
@@ -31,11 +32,17 @@ public class UserMapper {
         user.setPhoneNumber(req.getPhoneNumber());
         if (req.getCitizenId() != null) user.setCitizenId(req.getCitizenId());
         if (req.getEmail() != null) user.setEmail(req.getEmail());
+        if (req.getIsActive() != null) {
+            user.setIsActive(req.getIsActive());
+        } else if (req.getActive() != null) {
+            user.setIsActive(req.getActive());
+        }
         user.setBranch(branch);
     }
 
     public UserResponse toResponse(User user) {
         Branch b = user.getBranch();
+        boolean activeState = user.getIsActive() == null || user.getIsActive();
         return UserResponse.builder()
                 .userId(user.getUserId())
                 .username(user.getUsername())
@@ -48,6 +55,8 @@ public class UserMapper {
                 .email(user.getEmail())
                 .branchId(b != null ? b.getBranchId() : null)
                 .branchName(b != null ? b.getBranchName() : null)
+                .isActive(activeState)
+                .active(activeState)
                 .build();
     }
 }

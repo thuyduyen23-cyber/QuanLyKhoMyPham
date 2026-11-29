@@ -48,4 +48,8 @@ public class UserUpdateRequest {
     private String email;
 
     private Long branchId;
+
+    private Boolean isActive;
+
+    private Boolean active;
 }
