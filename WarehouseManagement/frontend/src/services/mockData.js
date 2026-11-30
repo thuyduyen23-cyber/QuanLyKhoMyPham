@@ -759,13 +759,13 @@ export const initialUsers = [
     staffCode: "NV-ADMIN-00",
     fullName: "Admin",
     role: "ADMIN",
-    position: "Quản trị viên Hệ thống Cấp cao",
-    branchId: 1,
-    branchName: "Kho Tổng Hà Nội - Mỹ Phẩm Trung Tâm",
+    position: "Quản trị viên Hệ thống",
+    branchId: null,
+    branchName: null,
     active: true,
-    phoneNumber: "0901234567",
-    citizenId: "001095012345",
-    email: "admin@cosmetic.vn"
+    phoneNumber: null,
+    citizenId: null,
+    email: null
   },
   {
     userId: 2,

@@ -5,8 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.boot.CommandLineRunner;
-//import org.springframework.context.annotation.Bean;
-//import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,12 +14,14 @@ import lombok.RequiredArgsConstructor;
 import Group5.WarehouseManagement.Entity.Batch;
 import Group5.WarehouseManagement.Entity.Branch;
 import Group5.WarehouseManagement.Entity.Category;
+import Group5.WarehouseManagement.Entity.FinancialReport;
 import Group5.WarehouseManagement.Entity.Product;
 import Group5.WarehouseManagement.Entity.Supplier;
 import Group5.WarehouseManagement.Entity.User;
 import Group5.WarehouseManagement.Repository.BatchRepository;
 import Group5.WarehouseManagement.Repository.BranchRepository;
 import Group5.WarehouseManagement.Repository.CategoryRepository;
+import Group5.WarehouseManagement.Repository.FinancialReportRepository;
 import Group5.WarehouseManagement.Repository.ProductRepository;
 import Group5.WarehouseManagement.Repository.SupplierRepository;
 import Group5.WarehouseManagement.Repository.UserRepository;
@@ -49,7 +50,9 @@ public class DataInitializer implements CommandLineRunner {
     private final SupplierRepository supplierRepo;
     private final ProductRepository productRepo;
     private final BatchRepository batchRepo;
+    private final FinancialReportRepository financialReportRepo;
     private final PasswordEncoder encoder;
+    private final JdbcTemplate jdbcTemplate;
 
     @Override
     @Transactional
@@ -82,8 +85,8 @@ public class DataInitializer implements CommandLineRunner {
                 hcmBranch = list.size() > 1 ? list.get(1) : mainBranch;
             }
             initOrUpdateUser(userRepo, encoder, "admin", "admin123", "NV-ADMIN-00",
-                    "Admin", "Quản trị viên Hệ thống Cấp cao", "ADMIN",
-                    "0901234567", "001095012345", "admin@cosmetic.vn", mainBranch);
+                    "Admin", "Quản trị viên Hệ thống", "ADMIN",
+                    null, null, null, null);
 
           
             initOrUpdateUser(userRepo, encoder, "tiendat", "tiendat123", "NV-MGR-01",
@@ -350,7 +353,64 @@ public class DataInitializer implements CommandLineRunner {
                     productRepo.save(p);
                 }
             }
-        
+
+            // Tự động xóa 3 cột cũ (branch_id, created_by, created_at) nếu bảng financial_reports đã được tạo từ lần chạy trước
+            dropLegacyReportColumnsIfExist();
+
+            // Khởi tạo mẫu báo cáo thống kê nhập xuất trong bảng financial_reports để xem trên DBeaver
+            if (financialReportRepo.count() == 0) {
+                financialReportRepo.save(FinancialReport.builder()
+                        .reportMonth(11)
+                        .reportYear(2026)
+                        .totalImportTickets(2)
+                        .totalImportQuantity(260)
+                        .totalImportAmount(new BigDecimal("116600000"))
+                        .totalExportTickets(2)
+                        .totalExportQuantity(50)
+                        .totalExportAmount(new BigDecimal("38300000"))
+                        .totalTurnoverAmount(new BigDecimal("154900000"))
+                        .balanceDifference(new BigDecimal("78300000"))
+                        .build());
+
+                financialReportRepo.save(FinancialReport.builder()
+                        .reportMonth(null)
+                        .reportYear(2026)
+                        .totalImportTickets(4)
+                        .totalImportQuantity(450)
+                        .totalImportAmount(new BigDecimal("229600000"))
+                        .totalExportTickets(2)
+                        .totalExportQuantity(50)
+                        .totalExportAmount(new BigDecimal("38300000"))
+                        .totalTurnoverAmount(new BigDecimal("267900000"))
+                        .balanceDifference(new BigDecimal("191300000"))
+                        .build());
+            }
+    }
+
+    private void dropLegacyReportColumnsIfExist() {
+        try {
+            List<String> fks = jdbcTemplate.queryForList(
+                    "SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE "
+                    + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'financial_reports' "
+                    + "AND COLUMN_NAME IN ('branch_id', 'created_by') AND REFERENCED_TABLE_NAME IS NOT NULL",
+                    String.class);
+            for (String fk : fks) {
+                try {
+                    jdbcTemplate.execute("ALTER TABLE financial_reports DROP FOREIGN KEY `" + fk + "`");
+                } catch (Exception ignored) {
+                }
+            }
+            for (String col : List.of("branch_id", "created_by", "created_at", "report_code")) {
+                Integer count = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                        + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'financial_reports' AND COLUMN_NAME = ?",
+                        Integer.class, col);
+                if (count != null && count > 0) {
+                    jdbcTemplate.execute("ALTER TABLE financial_reports DROP COLUMN `" + col + "`");
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private Category ensureCategory(CategoryRepository categoryRepo, String code, String name, String desc, Category parent) {
@@ -406,6 +466,8 @@ public class DataInitializer implements CommandLineRunner {
             user.setEmail(email);
             if (branch != null) {
                 user.setBranch(branch);
+            } else if ("ADMIN".equalsIgnoreCase(role)) {
+                user.setBranch(null);
             }
             if (rawPassword != null && !rawPassword.isBlank()) {
                 user.setPassword(encoder.encode(rawPassword));

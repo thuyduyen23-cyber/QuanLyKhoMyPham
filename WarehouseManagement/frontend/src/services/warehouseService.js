@@ -1746,6 +1746,10 @@ export const warehouseService = {
         if (prefix === 'ADMIN') {
           u.staffCode = 'NV-ADMIN-00';
           used.add('NV-ADMIN-00');
+          u.branchId = null;
+          u.branchName = null;
+          u.phoneNumber = null;
+          u.email = null;
         } else if (u.staffCode && new RegExp(`^NV-${prefix}-\\d+$`, 'i').test(u.staffCode.trim())) {
           const code = u.staffCode.trim().toUpperCase();
           if (!used.has(code)) {
@@ -2045,6 +2049,27 @@ export const warehouseService = {
         return updatedUser;
       }
       throw new Error("Không tìm thấy tài khoản để cập nhật");
+    }
+  },
+
+  // --- FINANCIAL REPORTS (Lưu bản ghi vào bảng financial_reports trên CSDL / DBeaver) ---
+  saveFinancialReport: async (reportPayload) => {
+    try {
+      const res = await api.post('/reports', reportPayload);
+      isBackendLive = true;
+      return res;
+    } catch (err) {
+      return null;
+    }
+  },
+
+  getFinancialReports: async () => {
+    try {
+      const res = await api.get('/reports');
+      isBackendLive = true;
+      return Array.isArray(res) ? res : [];
+    } catch (err) {
+      return [];
     }
   }
 };

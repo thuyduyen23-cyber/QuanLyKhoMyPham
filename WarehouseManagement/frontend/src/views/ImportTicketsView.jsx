@@ -780,6 +780,51 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
               <button
                 onClick={() => {
                   const t = selectedTicket;
+                  const rows = [
+                    ['CHI TIET PHIEU NHAP KHO MY PHAM'],
+                    ['Ma Phieu', `#PN-${t.receiptId}`],
+                    ['Ngay Lap Phieu', t.receiptDate ? new Date(t.receiptDate).toLocaleString('vi-VN') : ''],
+                    ['Kho Tiep Nhan', t.branchName || ''],
+                    ['Nha Cung Cap', t.supplierName || ''],
+                    ['Nguoi Lap Phieu', t.employeeName || ''],
+                    ['Trang Thai', t.status || 'Hoan thanh'],
+                    ['Ghi Chu', t.notes || 'Khong co'],
+                    [],
+                    ['STT', 'San Pham My Pham', 'So Lo (Lot)', 'Ngay SX (MFG)', 'Han Dung (EXP)', 'So Luong', 'Don Gia Nhap (VND)', 'Thanh Tien (VND)'],
+                    ...(t.details || []).map((d, idx) => [
+                      idx + 1,
+                      d.productName || '',
+                      d.batchCode || '',
+                      d.manufactureDate || '',
+                      d.expiryDate || '',
+                      d.quantity || 0,
+                      d.unitPrice || 0,
+                      d.subtotal || 0
+                    ]),
+                    [],
+                    ['', '', '', '', '', '', 'TONG GIA TRI PHIEU NHAP:', t.totalAmount || 0]
+                  ];
+                  const csvContent = rows
+                    .map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+                    .join('\n');
+                  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.setAttribute('download', `Chi_Tiet_Phieu_Nhap_PN_${t.receiptId}.csv`);
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                  URL.revokeObjectURL(url);
+                }}
+                className="flex items-center gap-1.5 px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
+              >
+                <Download className="w-4 h-4 text-[#248277]" />
+                <span>Lưu File Chi Tiết (.CSV)</span>
+              </button>
+              <button
+                onClick={() => {
+                  const t = selectedTicket;
                   setSelectedTicket(null);
                   onSelectTicketForPrint(t, 'IMPORT');
                 }}

@@ -17,7 +17,8 @@ import {
   Server,
   UserCheck,
   Edit3,
-  Sparkles
+  Sparkles,
+  BarChart3
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ButterflyLogo } from './ButterflyLogo';
@@ -28,23 +29,24 @@ export default function Sidebar({ currentView, setCurrentView, onOpenProfile }) 
   const isManager = user?.role === 'MANAGER';
   const isStaff = user?.role === 'STAFF';
 
-  // Section 1: Quản trị Trung Ương (Dành riêng cho Admin)
+  // Section 1: Quản trị Trung Ương (Dành riêng cho ADMIN: Chỉ quản lý tài khoản người dùng)
   const adminNav = [
-    { id: 'users', name: 'Quản Trị Người Dùng', icon: Users, badge: 'Admin', desc: 'Hồ sơ nhân sự & phân quyền' },
-    { id: 'branches', name: 'Mạng Lưới Điểm Kho', icon: Building2, desc: 'Chi nhánh & kho trung tâm' },
+    { id: 'users', name: 'Quản Trị Tài Khoản', icon: Users, badge: 'Admin', desc: 'Hồ sơ nhân sự & phân quyền' },
   ];
 
-  // Section 2: Vận hành chuỗi kho vận & phân phối
+  // Section 2: Vận hành chuỗi kho vận & phân phối (Dành cho MANAGER và STAFF; MANAGER có toàn bộ chức năng trừ Quản lý tài khoản)
   const operationalNav = [
-    { id: 'dashboard', name: 'Tổng Quan Hoạt Động', icon: LayoutDashboard, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
-    { id: 'products', name: 'Sản Phẩm', icon: PackageCheck, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
-    { id: 'brands', name: 'Quản Lý Thương Hiệu', icon: Sparkles, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
-    { id: 'inventory', name: 'Tồn Kho Sản Phẩm', icon: Boxes, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
-    { id: 'categories', name: 'Phân Loại Ngành Hàng', icon: Layers, roles: ['ADMIN', 'MANAGER'] },
-    { id: 'batches', name: 'Kiểm Soát Lô & Cận Date', icon: CalendarClock, roles: ['ADMIN', 'MANAGER', 'STAFF'], highlight: true },
-    { id: 'imports', name: 'Quản Trị Nhập Kho', icon: ArrowDownToLine, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
-    { id: 'exports', name: 'Điều Phối Xuất Kho', icon: ArrowUpFromLine, roles: ['ADMIN', 'MANAGER', 'STAFF'] },
-    { id: 'suppliers', name: 'Đối Tác Cung Ứng', icon: Truck, roles: ['ADMIN', 'MANAGER'] },
+    { id: 'dashboard', name: 'Tổng Quan Hoạt Động', icon: LayoutDashboard, roles: ['MANAGER'] },
+    { id: 'reports', name: 'Báo Cáo & Thống Kê', icon: BarChart3, roles: ['MANAGER'] },
+    { id: 'products', name: 'Sản Phẩm', icon: PackageCheck, roles: ['MANAGER', 'STAFF'] },
+    { id: 'brands', name: 'Quản Lý Thương Hiệu', icon: Sparkles, roles: ['MANAGER', 'STAFF'] },
+    { id: 'inventory', name: 'Tồn Kho Sản Phẩm', icon: Boxes, roles: ['MANAGER', 'STAFF'] },
+    { id: 'categories', name: 'Phân Loại Ngành Hàng', icon: Layers, roles: ['MANAGER'] },
+    { id: 'batches', name: 'Kiểm Soát Lô & Cận Date', icon: CalendarClock, roles: ['MANAGER', 'STAFF'], highlight: true },
+    { id: 'imports', name: 'Quản Trị Nhập Kho', icon: ArrowDownToLine, roles: ['MANAGER', 'STAFF'] },
+    { id: 'exports', name: 'Điều Phối Xuất Kho', icon: ArrowUpFromLine, roles: ['MANAGER', 'STAFF'] },
+    { id: 'suppliers', name: 'Đối Tác Cung Ứng', icon: Truck, roles: ['MANAGER'] },
+    { id: 'branches', name: 'Mạng Lưới Điểm Kho', icon: Building2, roles: ['MANAGER'] },
   ];
 
   const allowedOps = operationalNav.filter(item => item.roles.includes(user?.role || 'STAFF'));
@@ -125,48 +127,50 @@ export default function Sidebar({ currentView, setCurrentView, onOpenProfile }) 
           </div>
         )}
 
-        {/* KHỐI 2: VẬN HÀNH CHUỖI KHO */}
-        <div className="space-y-1">
-          <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            {isStaff ? 'Vận Hành Phân Phối' : 'Quản Lý Chuỗi Kho Vận'}
-          </div>
+        {/* KHỐI 2: VẬN HÀNH CHUỖI KHO (Chỉ hiển thị cho MANAGER & STAFF; ADMIN chỉ chuyên biệt quản lý tài khoản) */}
+        {!isAdmin && (
+          <div className="space-y-1">
+            <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {isStaff ? 'Vận Hành Phân Phối' : 'Quản Lý Chuỗi Kho Vận'}
+            </div>
 
-          {allowedOps.map((item) => {
-            const Icon = item.icon;
-            const isActive = currentView === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setCurrentView(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all group ${
-                  isActive
-                    ? 'bg-gradient-to-r from-[#248277] to-[#358F80] text-white shadow-md shadow-[#248277]/25 font-bold'
-                    : 'text-slate-600 hover:bg-[#F2FCF6] hover:text-[#036666]'
-                }`}
-              >
-                <div className="flex items-center space-x-2.5 truncate">
-                  <Icon
-                    className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${
-                      isActive ? 'text-white' : item.highlight ? 'text-amber-500' : 'text-slate-400 group-hover:text-[#248277]'
-                    }`}
-                  />
-                  <span className="truncate">{item.name}</span>
-                </div>
-                {item.badge && !isActive && (
-                  <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#F0FAF5] text-[#248277] font-semibold border border-[#C6F1DA] shrink-0">
-                    {item.badge}
-                  </span>
-                )}
-                {item.highlight && !isActive && (
-                  <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold border border-amber-200 shrink-0">
-                    FEFO
-                  </span>
-                )}
-                {isActive && <ChevronRight className="w-3.5 h-3.5 opacity-75 shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
+            {allowedOps.map((item) => {
+              const Icon = item.icon;
+              const isActive = currentView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setCurrentView(item.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all group ${
+                    isActive
+                      ? 'bg-gradient-to-r from-[#248277] to-[#358F80] text-white shadow-md shadow-[#248277]/25 font-bold'
+                      : 'text-slate-600 hover:bg-[#F2FCF6] hover:text-[#036666]'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2.5 truncate">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${
+                        isActive ? 'text-white' : item.highlight ? 'text-amber-500' : 'text-slate-400 group-hover:text-[#248277]'
+                      }`}
+                    />
+                    <span className="truncate">{item.name}</span>
+                  </div>
+                  {item.badge && !isActive && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#F0FAF5] text-[#248277] font-semibold border border-[#C6F1DA] shrink-0">
+                      {item.badge}
+                    </span>
+                  )}
+                  {item.highlight && !isActive && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold border border-amber-200 shrink-0">
+                      FEFO
+                    </span>
+                  )}
+                  {isActive && <ChevronRight className="w-3.5 h-3.5 opacity-75 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </nav>
 
       {/* User Footer Profile */}
