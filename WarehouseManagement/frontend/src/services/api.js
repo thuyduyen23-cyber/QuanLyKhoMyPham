@@ -1,20 +1,34 @@
 const BASE_URL = '/api';
 
-export const getAuthToken = () => {
-  return localStorage.getItem('cosmetics_jwt_token');
-};
+// Dùng sessionStorage thay cho localStorage để tự động đăng xuất ngay khi đóng tab / tắt trình duyệt web.
+// Đồng thời dọn sạch token/user cũ lưu trong localStorage từ các phiên trước.
+try {
+  localStorage.removeItem('cosmetics_jwt_token');
+  localStorage.removeItem('cosmetics_user');
+} catch (_) {}
 
-export const setAuthToken = (token) => {
-  if (token) {
-    localStorage.setItem('cosmetics_jwt_token', token);
-  } else {
-    localStorage.removeItem('cosmetics_jwt_token');
+export const getAuthToken = () => {
+  try {
+    return sessionStorage.getItem('cosmetics_jwt_token');
+  } catch (_) {
+    return null;
   }
 };
 
-export const getCurrentUserFromStorage = () => {
-  const user = localStorage.getItem('cosmetics_user');
+export const setAuthToken = (token) => {
   try {
+    if (token) {
+      sessionStorage.setItem('cosmetics_jwt_token', token);
+    } else {
+      sessionStorage.removeItem('cosmetics_jwt_token');
+    }
+    localStorage.removeItem('cosmetics_jwt_token');
+  } catch (_) {}
+};
+
+export const getCurrentUserFromStorage = () => {
+  try {
+    const user = sessionStorage.getItem('cosmetics_user');
     return user ? JSON.parse(user) : null;
   } catch (e) {
     return null;
@@ -22,11 +36,14 @@ export const getCurrentUserFromStorage = () => {
 };
 
 export const setCurrentUserToStorage = (user) => {
-  if (user) {
-    localStorage.setItem('cosmetics_user', JSON.stringify(user));
-  } else {
+  try {
+    if (user) {
+      sessionStorage.setItem('cosmetics_user', JSON.stringify(user));
+    } else {
+      sessionStorage.removeItem('cosmetics_user');
+    }
     localStorage.removeItem('cosmetics_user');
-  }
+  } catch (_) {}
 };
 
 async function request(endpoint, options = {}) {
