@@ -164,9 +164,12 @@ public class IUserService implements UserService {
             throw new BadRequestException("Không được phép khóa tài khoản Quản trị viên (ADMIN)!");
         }
 
-        userMapper.updateEntity(user, req, resolveBranch(req.getBranchId()));
-        if (Role.ADMIN.name().equalsIgnoreCase(user.getRole())) {
+        userMapper.updateEntity(user, req, Role.ADMIN.equals(newRole) ? null : resolveBranch(req.getBranchId()));
+        if (Role.ADMIN.name().equalsIgnoreCase(user.getRole()) || Role.ADMIN.equals(newRole)) {
             user.setIsActive(true);
+            user.setBranch(null);
+            user.setPhoneNumber(null);
+            user.setEmail(null);
         }
         user.setRole(newRole.name());
         user.setStaffCode(resolveRoleStaffCode(newRole, req.getStaffCode(), user.getUserId()));
@@ -262,9 +265,27 @@ public class IUserService implements UserService {
         }
 
         user.setFullName(req.getFullName().trim());
-        user.setPhoneNumber(req.getPhoneNumber().trim());
-        user.setCitizenId(req.getCitizenId().trim());
-        user.setEmail(req.getEmail().trim().toLowerCase());
+        if (Role.ADMIN.name().equalsIgnoreCase(user.getRole())) {
+            user.setPhoneNumber(null);
+            user.setEmail(null);
+            user.setBranch(null);
+            if (req.getCitizenId() != null && !req.getCitizenId().isBlank()) {
+                user.setCitizenId(req.getCitizenId().trim());
+            }
+        } else {
+            if (req.getPhoneNumber() == null || req.getPhoneNumber().isBlank()) {
+                throw new BadRequestException("Số điện thoại không được để trống");
+            }
+            if (req.getCitizenId() == null || req.getCitizenId().isBlank()) {
+                throw new BadRequestException("Số CCCD không được để trống");
+            }
+            if (req.getEmail() == null || req.getEmail().isBlank()) {
+                throw new BadRequestException("Email không được để trống");
+            }
+            user.setPhoneNumber(req.getPhoneNumber().trim());
+            user.setCitizenId(req.getCitizenId().trim());
+            user.setEmail(req.getEmail().trim().toLowerCase());
+        }
 
         if (req.getNewPassword() != null && !req.getNewPassword().isBlank()) {
             if (req.getOldPassword() == null || !passwordEncoder.matches(req.getOldPassword(), user.getPassword())) {

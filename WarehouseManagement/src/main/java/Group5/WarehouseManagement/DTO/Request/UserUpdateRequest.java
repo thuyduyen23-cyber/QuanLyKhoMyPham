@@ -34,16 +34,13 @@ public class UserUpdateRequest {
     @Pattern(regexp = "(?i)ADMIN|MANAGER|STAFF", message = "Vai trò phải là ADMIN, MANAGER hoặc STAFF")
     private String role;
 
-    @NotBlank(message = "Số điện thoại không được để trống")
-    @Pattern(regexp = "^0[0-9]{9}$", message = "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0")
+    @Pattern(regexp = "^$|^0[0-9]{9}$", message = "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0")
     private String phoneNumber;
 
-    @NotBlank(message = "Số CCCD không được để trống")
-    @Pattern(regexp = "^0[0-9]{11}$", message = "Số CCCD phải gồm đúng 12 chữ số và bắt đầu bằng số 0 (chuẩn CCCD Việt Nam)")
+    @Pattern(regexp = "^$|^0[0-9]{11}$", message = "Số CCCD phải gồm đúng 12 chữ số và bắt đầu bằng số 0 (chuẩn CCCD Việt Nam)")
     private String citizenId;
 
-    @NotBlank(message = "Email không được để trống")
-    @Pattern(regexp = "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", message = "Email phải chứa ký tự @ và đúng định dạng chuẩn (Ví dụ: nhanvien@gmail.com)")
+    @Pattern(regexp = "^$|^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", message = "Email phải chứa ký tự @ và đúng định dạng chuẩn (Ví dụ: nhanvien@gmail.com)")
     @Size(max = 100, message = "Email tối đa 100 ký tự")
     private String email;
 

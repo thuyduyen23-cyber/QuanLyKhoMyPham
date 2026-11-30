@@ -115,52 +115,57 @@ export default function ProfileModal({ isOpen, onClose }) {
     setErrorMsg('');
     setSuccessMsg('');
 
+    const isAdmin = user.role === 'ADMIN';
+
     // Ràng buộc 1: Họ và tên nhân sự
     const cleanName = formData.fullName.trim();
     if (!cleanName || cleanName.length < 3 || cleanName.length > 50) {
-      setErrorMsg('Họ và tên nhân sự phải từ 3 đến 50 ký tự');
+      setErrorMsg('Họ và tên phải từ 3 đến 50 ký tự');
       return;
     }
-    if (!/^[a-zA-ZÀ-ỹ\s]+$/.test(cleanName) || cleanName.split(/\s+/).length < 2) {
+    if (!isAdmin && (!/^[a-zA-ZÀ-ỹ\s]+$/.test(cleanName) || cleanName.split(/\s+/).length < 2)) {
       setErrorMsg('Họ và tên phải gồm ít nhất 2 từ (Họ và Tên) và không chứa số hay ký tự đặc biệt');
       return;
     }
 
-    // Ràng buộc 2: CCCD đúng 12 số, bắt đầu bằng 0
     const cleanCccd = formData.citizenId.trim();
-    if (!cleanCccd) {
-      setErrorMsg('Vui lòng nhập số Căn cước công dân (CCCD)');
-      return;
-    }
-    if (!/^0[0-9]{11}$/.test(cleanCccd)) {
-      setErrorMsg('Số CCCD phải gồm đúng 12 chữ số và bắt đầu bằng số 0 (chuẩn CCCD Việt Nam)');
-      return;
-    }
-
-    // Ràng buộc 3: SĐT đúng 10 số, bắt đầu bằng 0
     const cleanPhone = formData.phoneNumber.trim();
-    if (!cleanPhone) {
-      setErrorMsg('Vui lòng nhập số điện thoại liên lạc');
-      return;
-    }
-    if (!/^0[0-9]{9}$/.test(cleanPhone)) {
-      setErrorMsg('Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0 (Ví dụ: 0901234567)');
-      return;
-    }
-
-    // Ràng buộc 4: Email chuẩn doanh nghiệp (bắt buộc có ký tự @ và đúng cấu trúc)
     const cleanEmail = formData.email.trim();
-    if (!cleanEmail) {
-      setErrorMsg('Vui lòng nhập địa chỉ email định danh nhân sự');
-      return;
-    }
-    if (!cleanEmail.includes('@')) {
-      setErrorMsg('Email phải chứa ký tự @ (Ví dụ: nhanvien@gmail.com hoặc nhanvien@cosmetic.vn)');
-      return;
-    }
-    if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanEmail)) {
-      setErrorMsg('Email không đúng định dạng chuẩn (Ví dụ: nhanvien@gmail.com hoặc nhanvien@cosmetic.vn)');
-      return;
+
+    if (!isAdmin) {
+      // Ràng buộc 2: CCCD đúng 12 số, bắt đầu bằng 0
+      if (!cleanCccd) {
+        setErrorMsg('Vui lòng nhập số Căn cước công dân (CCCD)');
+        return;
+      }
+      if (!/^0[0-9]{11}$/.test(cleanCccd)) {
+        setErrorMsg('Số CCCD phải gồm đúng 12 chữ số và bắt đầu bằng số 0 (chuẩn CCCD Việt Nam)');
+        return;
+      }
+
+      // Ràng buộc 3: SĐT đúng 10 số, bắt đầu bằng 0
+      if (!cleanPhone) {
+        setErrorMsg('Vui lòng nhập số điện thoại liên lạc');
+        return;
+      }
+      if (!/^0[0-9]{9}$/.test(cleanPhone)) {
+        setErrorMsg('Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0 (Ví dụ: 0901234567)');
+        return;
+      }
+
+      // Ràng buộc 4: Email chuẩn doanh nghiệp (bắt buộc có ký tự @ và đúng cấu trúc)
+      if (!cleanEmail) {
+        setErrorMsg('Vui lòng nhập địa chỉ email định danh nhân sự');
+        return;
+      }
+      if (!cleanEmail.includes('@')) {
+        setErrorMsg('Email phải chứa ký tự @ (Ví dụ: nhanvien@gmail.com hoặc nhanvien@cosmetic.vn)');
+        return;
+      }
+      if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanEmail)) {
+        setErrorMsg('Email không đúng định dạng chuẩn (Ví dụ: nhanvien@gmail.com hoặc nhanvien@cosmetic.vn)');
+        return;
+      }
     }
 
     // Ràng buộc 5: Đổi mật khẩu bảo mật cao (nếu thao tác)
@@ -188,9 +193,9 @@ export default function ProfileModal({ isOpen, onClose }) {
     try {
       const payload = {
         fullName: cleanName,
-        phoneNumber: cleanPhone,
-        citizenId: cleanCccd,
-        email: cleanEmail,
+        phoneNumber: isAdmin ? '' : cleanPhone,
+        citizenId: isAdmin ? '' : cleanCccd,
+        email: isAdmin ? '' : cleanEmail,
         oldPassword: showPasswordChange ? formData.oldPassword : '',
         newPassword: showPasswordChange ? formData.newPassword : ''
       };
@@ -255,11 +260,15 @@ export default function ProfileModal({ isOpen, onClose }) {
                 </span>
               </div>
               <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5">
-                <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                <span>{user.branchName || 'Kho Tổng Trực Thuộc'}</span>
-                <span>•</span>
+                {user.role !== 'ADMIN' && (
+                  <>
+                    <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{user.branchName || 'Kho Tổng Trực Thuộc'}</span>
+                    <span>•</span>
+                  </>
+                )}
                 <Briefcase className="w-3.5 h-3.5 text-slate-400" />
-                <span>{user.position || 'Chuyên viên'}</span>
+                <span>{user.position || (user.role === 'ADMIN' ? 'Quản trị viên Hệ thống' : 'Chuyên viên')}</span>
               </div>
             </div>
           </div>
@@ -273,7 +282,11 @@ export default function ProfileModal({ isOpen, onClose }) {
         <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex items-center gap-2">
           <Lock className="w-3.5 h-3.5 text-[#248277] shrink-0" />
           <span>
-            Bạn chỉ được phép cập nhật thông tin liên hệ cá nhân và mật khẩu. Quyền hạn vai trò, điểm kho và trạng thái khóa/mở tài khoản do <strong>Quản trị viên (ADMIN)</strong> điều chỉnh (không thể tự khóa hay xóa tài khoản của chính mình).
+            {user.role === 'ADMIN' ? (
+              <>Tài khoản Quản trị viên (<strong>ADMIN</strong>) quản lý hệ thống chung nên không cần số điện thoại, email hay chi nhánh trực thuộc. Bạn có thể cập nhật tên hiển thị hoặc mật khẩu.</>
+            ) : (
+              <>Bạn chỉ được phép cập nhật thông tin liên hệ cá nhân và mật khẩu. Quyền hạn vai trò, điểm kho và trạng thái khóa/mở tài khoản do <strong>Quản trị viên (ADMIN)</strong> điều chỉnh (không thể tự khóa hay xóa tài khoản của chính mình).</>
+            )}
           </span>
         </div>
 
@@ -281,106 +294,112 @@ export default function ProfileModal({ isOpen, onClose }) {
         <div className="space-y-3 pt-1">
           <h4 className="text-xs font-bold text-forest-950 uppercase tracking-wider flex items-center gap-1.5">
             <User className="w-4 h-4 text-forest-700" />
-            <span>Thông Tin Cá Nhân & Liên Hệ Nội Bộ</span>
+            <span>{user.role === 'ADMIN' ? 'Thông Tin Tài Khoản Quản Trị' : 'Thông Tin Cá Nhân & Liên Hệ Nội Bộ'}</span>
           </h4>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+            <div className={user.role === 'ADMIN' ? 'sm:col-span-2' : ''}>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Họ và tên nhân sự <span className="text-rose-500">*</span>
+                {user.role === 'ADMIN' ? 'Tên hiển thị Quản trị viên' : 'Họ và tên nhân sự'} <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
                 required
-                placeholder="Nhập họ và tên nhân sự"
+                placeholder="Nhập họ và tên"
                 value={formData.fullName}
                 onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                 className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-forest-700/20 focus:border-forest-700 font-medium"
               />
-              <p className="text-[10px] text-slate-400 mt-1">Gồm tối thiểu 2 từ, chỉ chữ cái và khoảng trắng</p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Căn cước công dân (CCCD) <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <CreditCard className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  maxLength={12}
-                  required
-                  placeholder="001095012345"
-                  value={formData.citizenId}
-                  onChange={(e) => setFormData({ ...formData, citizenId: e.target.value.replace(/\D/g, '') })}
-                  className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-semibold text-slate-800 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                />
-              </div>
-              <div className="flex items-center justify-between text-[10px] mt-1">
-                <span className={formData.citizenId && !/^0[0-9]{11}$/.test(formData.citizenId) ? 'text-rose-500 font-semibold' : 'text-slate-400'}>
-                  12 số, bắt đầu bằng 0
-                </span>
-                <span className="font-mono text-slate-400">
-                  {formData.citizenId.length}/12
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Số điện thoại liên lạc <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  maxLength={10}
-                  required
-                  placeholder="0901234567"
-                  value={formData.phoneNumber}
-                  onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value.replace(/\D/g, '') })}
-                  className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-semibold text-slate-800 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                />
-              </div>
-              <div className="flex items-center justify-between text-[10px] mt-1">
-                <span className={formData.phoneNumber && !/^0[0-9]{9}$/.test(formData.phoneNumber) ? 'text-rose-500 font-semibold' : 'text-slate-400'}>
-                  10 số, bắt đầu bằng 0
-                </span>
-                <span className="font-mono text-slate-400">
-                  {formData.phoneNumber.length}/10
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Email định danh nhân sự <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  placeholder="nhanvien@cosmetic.vn"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                />
-              </div>
-              {formData.email && !formData.email.includes('@') ? (
-                <span className="text-[10px] text-rose-500 font-semibold block mt-1">
-                  ⚠️ Email phải chứa ký tự @ (Ví dụ: nhanvien@gmail.com)
-                </span>
-              ) : formData.email && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(formData.email) ? (
-                <span className="text-[10px] text-rose-500 font-semibold block mt-1">
-                  ⚠️ Email không đúng định dạng chuẩn (VD: ten@gmail.com hoặc ten@congty.com)
-                </span>
-              ) : formData.email ? (
-                <span className="text-[10px] text-emerald-600 font-medium block mt-1">✓ Email hợp lệ</span>
-              ) : (
-                <p className="text-[10px] text-slate-400 mt-1">Định dạng email chuẩn (VD: ten@gmail.com)</p>
+              {user.role !== 'ADMIN' && (
+                <p className="text-[10px] text-slate-400 mt-1">Gồm tối thiểu 2 từ, chỉ chữ cái và khoảng trắng</p>
               )}
             </div>
+
+            {user.role !== 'ADMIN' && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Căn cước công dân (CCCD) <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <CreditCard className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      maxLength={12}
+                      required
+                      placeholder="001095012345"
+                      value={formData.citizenId}
+                      onChange={(e) => setFormData({ ...formData, citizenId: e.target.value.replace(/\D/g, '') })}
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-semibold text-slate-800 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] mt-1">
+                    <span className={formData.citizenId && !/^0[0-9]{11}$/.test(formData.citizenId) ? 'text-rose-500 font-semibold' : 'text-slate-400'}>
+                      12 số, bắt đầu bằng 0
+                    </span>
+                    <span className="font-mono text-slate-400">
+                      {formData.citizenId.length}/12
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Số điện thoại liên lạc <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      required
+                      placeholder="0901234567"
+                      value={formData.phoneNumber}
+                      onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value.replace(/\D/g, '') })}
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-semibold text-slate-800 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] mt-1">
+                    <span className={formData.phoneNumber && !/^0[0-9]{9}$/.test(formData.phoneNumber) ? 'text-rose-500 font-semibold' : 'text-slate-400'}>
+                      10 số, bắt đầu bằng 0
+                    </span>
+                    <span className="font-mono text-slate-400">
+                      {formData.phoneNumber.length}/10
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Email định danh nhân sự <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      required
+                      placeholder="nhanvien@cosmetic.vn"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                    />
+                  </div>
+                  {formData.email && !formData.email.includes('@') ? (
+                    <span className="text-[10px] text-rose-500 font-semibold block mt-1">
+                      ⚠️ Email phải chứa ký tự @ (Ví dụ: nhanvien@gmail.com)
+                    </span>
+                  ) : formData.email && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(formData.email) ? (
+                    <span className="text-[10px] text-rose-500 font-semibold block mt-1">
+                      ⚠️ Email không đúng định dạng chuẩn (VD: ten@gmail.com hoặc ten@congty.com)
+                    </span>
+                  ) : formData.email ? (
+                    <span className="text-[10px] text-emerald-600 font-medium block mt-1">✓ Email hợp lệ</span>
+                  ) : (
+                    <p className="text-[10px] text-slate-400 mt-1">Định dạng email chuẩn (VD: ten@gmail.com)</p>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
 

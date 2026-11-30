@@ -110,36 +110,11 @@ export default function DashboardView({ onNavigate, onSelectTicketForPrint }) {
     }
   });
 
-  // Dữ liệu lũy kế các tháng đã qua (chỉ áp dụng cho các tháng < currentMonthIdx)
-  const baselineFactors = [
-    { m: 0, impA: 18500000, expA: 14200000, impQ: 65, expQ: 48 },
-    { m: 1, impA: 22000000, expA: 19800000, impQ: 80, expQ: 70 },
-    { m: 2, impA: 31000000, expA: 26500000, impQ: 110, expQ: 92 },
-    { m: 3, impA: 28000000, expA: 24000000, impQ: 95, expQ: 85 },
-    { m: 4, impA: 35000000, expA: 31200000, impQ: 125, expQ: 110 },
-    { m: 5, impA: 42000000, expA: 38500000, impQ: 150, expQ: 135 },
-    { m: 6, impA: 39000000, expA: 35000000, impQ: 140, expQ: 122 },
-    { m: 7, impA: 48000000, expA: 43000000, impQ: 170, expQ: 155 },
-    { m: 8, impA: 52000000, expA: 47500000, impQ: 185, expQ: 168 },
-    { m: 9, impA: 60000000, expA: 54000000, impQ: 210, expQ: 190 },
-  ];
-
-  baselineFactors.forEach((b) => {
-    if (b.m < currentMonthIdx && monthlyData[b.m]) {
-      if (monthlyData[b.m].importAmount === 0) monthlyData[b.m].importAmount = b.impA;
-      if (monthlyData[b.m].exportAmount === 0) monthlyData[b.m].exportAmount = b.expA;
-      if (monthlyData[b.m].importQty === 0) monthlyData[b.m].importQty = b.impQ;
-      if (monthlyData[b.m].exportQty === 0) monthlyData[b.m].exportQty = b.expQ;
-      if (monthlyData[b.m].importCount === 0) monthlyData[b.m].importCount = Math.ceil(b.impQ / 30);
-      if (monthlyData[b.m].exportCount === 0) monthlyData[b.m].exportCount = Math.ceil(b.expQ / 25);
-    }
-  });
-
   const annualImportTotal = monthlyData.reduce((s, m) => s + (chartMetric === 'amount' ? m.importAmount : m.importQty), 0);
   const annualExportTotal = monthlyData.reduce((s, m) => s + (chartMetric === 'amount' ? m.exportAmount : m.exportQty), 0);
   const maxMetricVal = Math.max(
     ...monthlyData.map(m => chartMetric === 'amount' ? Math.max(m.importAmount, m.exportAmount) : Math.max(m.importQty, m.exportQty)),
-    chartMetric === 'amount' ? 10000000 : 50
+    chartMetric === 'amount' ? 1000000 : 10
   );
 
   // --- BIỂU ĐỒ 2: THỐNG KÊ CHI TIẾT TRONG THÁNG HIỆN TẠI (Tính từ ngày 01 đến ngày hiện tại) ---
@@ -376,8 +351,8 @@ export default function DashboardView({ onNavigate, onSelectTicketForPrint }) {
             {monthlyData.map((m, idx) => {
               const impVal = chartMetric === 'amount' ? m.importAmount : m.importQty;
               const expVal = chartMetric === 'amount' ? m.exportAmount : m.exportQty;
-              const impPct = Math.min(100, Math.max(5, (impVal / maxMetricVal) * 100));
-              const expPct = Math.min(100, Math.max(5, (expVal / maxMetricVal) * 100));
+              const impPct = impVal > 0 ? Math.min(100, Math.max(8, (impVal / maxMetricVal) * 100)) : 2;
+              const expPct = expVal > 0 ? Math.min(100, Math.max(8, (expVal / maxMetricVal) * 100)) : 2;
               const isCurrent = idx === currentMonthIdx;
               const isHovered = hoveredMonth === idx;
 
@@ -413,21 +388,35 @@ export default function DashboardView({ onNavigate, onSelectTicketForPrint }) {
                     {/* Cột Nhập Kho (Emerald) */}
                     <div
                       style={{ height: `${impPct}%` }}
-                      className="w-full max-w-[14px] sm:max-w-[20px] rounded-t-md bg-gradient-to-t from-emerald-600 via-[#248277] to-[#358F80] hover:brightness-125 transition-all shadow-2xs"
+                      className={`w-full max-w-[14px] sm:max-w-[20px] rounded-t-md transition-all ${
+                        impVal > 0
+                          ? 'bg-gradient-to-t from-emerald-600 via-[#248277] to-[#358F80] hover:brightness-125 shadow-2xs'
+                          : 'bg-slate-200/70'
+                      }`}
                     ></div>
 
                     {/* Cột Xuất Kho (Blue) */}
                     <div
                       style={{ height: `${expPct}%` }}
-                      className="w-full max-w-[14px] sm:max-w-[20px] rounded-t-md bg-gradient-to-t from-blue-600 via-indigo-600 to-indigo-400 hover:brightness-125 transition-all shadow-2xs"
+                      className={`w-full max-w-[14px] sm:max-w-[20px] rounded-t-md transition-all ${
+                        expVal > 0
+                          ? 'bg-gradient-to-t from-blue-600 via-indigo-600 to-indigo-400 hover:brightness-125 shadow-2xs'
+                          : 'bg-slate-200/70'
+                      }`}
                     ></div>
                   </div>
 
                   {/* Nhãn Tháng */}
-                  <div className={`mt-2 text-[10px] sm:text-xs font-bold ${
-                    isCurrent ? 'text-[#036666] bg-[#E8F8F0] px-1.5 py-0.5 rounded-full border border-[#BDEFD4]' : 'text-slate-500'
-                  }`}>
-                    {m.monthName}
+                  <div className="mt-2 h-6 flex items-center justify-center">
+                    <span className={`text-[10px] sm:text-xs font-bold ${
+                      isCurrent
+                        ? 'text-[#036666] bg-[#E8F8F0] px-1.5 py-0.5 rounded-full border border-[#BDEFD4]'
+                        : (m.importCount > 0 || m.exportCount > 0)
+                        ? 'text-slate-700'
+                        : 'text-slate-400'
+                    }`}>
+                      {m.monthName}
+                    </span>
                   </div>
                 </div>
               );

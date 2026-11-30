@@ -20,7 +20,8 @@ import {
   Info,
   ShieldAlert,
   Boxes,
-  Split
+  Split,
+  Download
 } from 'lucide-react';
 import { warehouseService } from '../services/warehouseService';
 import { useAuth } from '../context/AuthContext';
@@ -873,6 +874,56 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
+              <button
+                onClick={() => {
+                  const t = selectedTicket;
+                  const exportTypeLabel = t.exportType === 'TRANSFER'
+                    ? 'Luan chuyen chi nhanh'
+                    : t.exportType === 'DISPOSAL'
+                    ? 'Xuat huy lo'
+                    : 'Tra nha cung cap';
+                  const rows = [
+                    ['CHI TIET PHIEU XUAT KHO MY PHAM'],
+                    ['Ma Phieu', `#PX-${t.receiptId}`],
+                    ['Ngay Lap Phieu', t.receiptDate ? new Date(t.receiptDate).toLocaleString('vi-VN') : ''],
+                    ['Kho Xuat', t.branchName || ''],
+                    ['Muc Dich Xuat', exportTypeLabel],
+                    ['Chi Nhanh Dich', t.targetBranchName || 'N/A'],
+                    ['Nguoi Lap Phieu', t.employeeName || ''],
+                    ['Ghi Chu', t.notes || 'Khong co'],
+                    [],
+                    ['STT', 'San Pham My Pham', 'So Lo (Lot)', 'Ngay SX (MFG)', 'Han Dung (EXP)', 'So Luong', 'Don Gia Von (VND)', 'Thanh Tien (VND)'],
+                    ...(t.details || []).map((d, idx) => [
+                      idx + 1,
+                      d.productName || '',
+                      d.batchCode || '',
+                      d.manufactureDate || '',
+                      d.expiryDate || '',
+                      d.quantity || 0,
+                      d.unitPrice || 0,
+                      d.subtotal || 0
+                    ]),
+                    [],
+                    ['', '', '', '', '', '', 'TONG GIA TRI PHIEU XUAT:', t.totalAmount || 0]
+                  ];
+                  const csvContent = rows
+                    .map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+                    .join('\n');
+                  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.setAttribute('download', `Chi_Tiet_Phieu_Xuat_PX_${t.receiptId}.csv`);
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                  URL.revokeObjectURL(url);
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#248277]" />
+                <span>Lưu File Chi Tiết (.CSV)</span>
+              </button>
               <button
                 onClick={() => {
                   const t = selectedTicket;
