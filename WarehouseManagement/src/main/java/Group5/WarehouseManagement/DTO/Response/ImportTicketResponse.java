@@ -22,7 +22,6 @@ public class ImportTicketResponse {
 
     private Long receiptId;
     private LocalDateTime receiptDate;
-    private String status;
     private String notes;
     private BigDecimal totalAmount;
 

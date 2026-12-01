@@ -28,7 +28,6 @@ import Group5.WarehouseManagement.DTO.Response.PageResponse;
 import Group5.WarehouseManagement.Entity.Batch;
 import Group5.WarehouseManagement.Entity.Branch;
 import Group5.WarehouseManagement.Entity.ImportTicket;
-import Group5.WarehouseManagement.Entity.ImportTicket.ImportStatus;
 import Group5.WarehouseManagement.Entity.ImportTicketDetail;
 import Group5.WarehouseManagement.Entity.Product;
 import Group5.WarehouseManagement.Entity.Supplier;
@@ -51,7 +50,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class IImportTicketService implements ImportTicketService {
 
-    private static final Set<String> SORTABLE_FIELDS = Set.of("receiptId", "receiptDate", "totalAmount", "status");
+    private static final Set<String> SORTABLE_FIELDS = Set.of("receiptId", "receiptDate", "totalAmount");
     private static final int MAX_PAGE_SIZE = 100;
     private static final LocalDate MIN_DATE = LocalDate.of(2000, 1, 1);
     private static final LocalDate MAX_DATE = LocalDate.of(2999, 12, 31);
@@ -128,10 +127,8 @@ public class IImportTicketService implements ImportTicketService {
     @Override
     @Transactional
     public ImportTicketResponse cancel(Long id) {
-        ImportTicket header = importTicketRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập với id = " + id));
-        if (header.getStatus() != ImportStatus.COMPLETED) {
-            throw new BadRequestException("Chỉ hủy được phiếu đang ở trạng thái COMPLETED");
+        if (!importTicketRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Không tìm thấy phiếu nhập với id = " + id);
         }
 
         lockProducts(importTicketDetailRepository.findProductIdsByTicketId(id));
@@ -161,8 +158,9 @@ public class IImportTicketService implements ImportTicketService {
                 batch.setQuantity(batchQty - qty);
             }
         }
-        ticket.setStatus(ImportStatus.CANCELLED);
-        return importTicketMapper.toResponse(ticket);
+        ImportTicketResponse resp = importTicketMapper.toResponse(ticket);
+        importTicketRepository.delete(ticket);
+        return resp;
     }
 
     @Override
@@ -202,7 +200,7 @@ public class IImportTicketService implements ImportTicketService {
 
         Pageable pageable = buildPageable(page, size, sortBy, direction);
         Page<ImportTicket> result = importTicketRepository.search(fromTime, toTime, supplierId, branchId,
-                parseStatus(status), kw, pageable);
+                kw, pageable);
         return PageResponse.from(result.map(importTicketMapper::toSummary));
     }
 
@@ -326,17 +324,6 @@ public class IImportTicketService implements ImportTicketService {
                 .build();
 
         return productRepository.save(splitProduct);
-    }
-
-    private ImportStatus parseStatus(String status) {
-        if (status == null || status.isBlank()) {
-            return null;
-        }
-        try {
-            return ImportStatus.valueOf(status.trim().toUpperCase());
-        } catch (IllegalArgumentException ex) {
-            throw new BadRequestException("Trạng thái không hợp lệ. Chỉ hỗ trợ: COMPLETED, CANCELLED");
-        }
     }
 
     private Pageable buildPageable(int page, int size, String sortBy, String direction) {

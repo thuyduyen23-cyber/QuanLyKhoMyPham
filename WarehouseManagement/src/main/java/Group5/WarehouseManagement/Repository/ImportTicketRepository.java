@@ -26,7 +26,6 @@ public interface ImportTicketRepository extends JpaRepository<ImportTicket, Long
           WHERE t.receiptDate >= :from AND t.receiptDate < :to
             AND (:supplierId IS NULL OR t.supplier.id = :supplierId)
             AND (:branchId IS NULL OR t.branch.branchId = :branchId)
-            AND (:status IS NULL OR t.status = :status)
             AND (:keyword = ''
                   OR CAST(t.receiptId AS string) = :keyword
                   OR LOWER(t.supplier.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
@@ -37,7 +36,6 @@ public interface ImportTicketRepository extends JpaRepository<ImportTicket, Long
                               @Param("to") LocalDateTime to,
                               @Param("supplierId") Long supplierId,
                               @Param("branchId") Long branchId,
-                              @Param("status") ImportTicket.ImportStatus status,
                               @Param("keyword") String keyword,
                               Pageable pageable);
 

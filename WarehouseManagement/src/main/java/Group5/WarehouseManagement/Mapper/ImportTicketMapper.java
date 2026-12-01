@@ -25,7 +25,6 @@ public class ImportTicketMapper {
                 .supplier(supplier)
                 .employee(employee)
                 .branch(branch)
-                .status(ImportTicket.ImportStatus.COMPLETED)
                 .notes(blankToNull(req.getNotes()))
                 .build();
     }
@@ -62,7 +61,6 @@ public class ImportTicketMapper {
         return ImportTicketResponse.builder()
                 .receiptId(ticket.getReceiptId())
                 .receiptDate(ticket.getReceiptDate())
-                .status(ticket.getStatus() != null ? ticket.getStatus().name() : null)
                 .notes(ticket.getNotes())
                 .totalAmount(ticket.getTotalAmount())
                 .supplierId(s != null ? s.getId() : null)

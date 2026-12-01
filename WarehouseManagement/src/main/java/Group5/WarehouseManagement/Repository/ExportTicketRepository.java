@@ -19,12 +19,10 @@ public interface ExportTicketRepository extends JpaRepository<ExportTicket, Long
            "(:from IS NULL OR e.receiptDate >= :from) AND " +
            "(:to IS NULL OR e.receiptDate <= :to) AND " +
            "(:branchId IS NULL OR e.branch.branchId = :branchId) AND " +
-           "(:status IS NULL OR e.status = :status) AND " +
            "(:exportType IS NULL OR e.exportType = :exportType)")
     Page<ExportTicket> searchTickets(@Param("from") LocalDateTime from,
                                      @Param("to") LocalDateTime to,
                                      @Param("branchId") Long branchId,
-                                     @Param("status") String status,
                                      @Param("exportType") String exportType,
                                      Pageable pageable);
 

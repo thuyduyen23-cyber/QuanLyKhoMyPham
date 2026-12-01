@@ -26,7 +26,6 @@ public class ExportTicketResponse {
     private Long targetBranchId;
     private String targetBranchName;
     private String exportType;
-    private String status;
     private String notes;
     private BigDecimal totalAmount;
     private Integer totalQuantity;

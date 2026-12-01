@@ -643,20 +643,19 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                 <th className="py-3.5 px-3">Kho tiếp nhận</th>
                 <th className="py-3.5 px-3">Người lập phiếu</th>
                 <th className="py-3.5 px-3 text-right">Tổng tiền</th>
-                <th className="py-3.5 px-3 text-center">Trạng thái</th>
                 <th className="py-3.5 px-4 text-center">In & Xem</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
+                  <td colSpan="7" className="py-12 text-center text-slate-400">
                     Đang tải danh sách phiếu nhập kho...
                   </td>
                 </tr>
               ) : filteredTickets.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
+                  <td colSpan="7" className="py-12 text-center text-slate-400">
                     Không có phiếu nhập kho nào trong thời gian này
                   </td>
                 </tr>
@@ -680,12 +679,6 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
                     </td>
                     <td className="py-3.5 px-3 text-right font-black text-emerald-600 text-sm">
                       {formatVND(t.totalAmount)}
-                    </td>
-                    <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                        <span>{t.status || 'Hoàn thành'}</span>
-                      </span>
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <div className="flex items-center justify-center gap-1.5">
@@ -727,7 +720,6 @@ export default function ImportTicketsView({ onSelectTicketForPrint }) {
               <div className="space-y-1">
                 <p><strong>Ngày nhập:</strong> {new Date(selectedTicket.receiptDate).toLocaleString('vi-VN')}</p>
                 <p><strong>Kho tiếp nhận:</strong> {selectedTicket.branchName}</p>
-                <p><strong>Trạng thái:</strong> <span className="text-emerald-700 font-bold">{selectedTicket.status || 'Hoàn thành'}</span></p>
               </div>
               <div className="space-y-1">
                 <p><strong>Người lập phiếu:</strong> {selectedTicket.employeeName}</p>

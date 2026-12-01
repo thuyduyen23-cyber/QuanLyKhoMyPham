@@ -1006,7 +1006,6 @@ export default function ReportsView({ onSelectTicketForPrint }) {
               </div>
               <div className="space-y-1">
                 <p><strong>Người lập phiếu:</strong> {selectedTicket.employeeName}</p>
-                <p><strong>Trạng thái:</strong> <span className="text-emerald-700 font-bold">{selectedTicket.status || 'COMPLETED'}</span></p>
                 <p><strong>Ghi chú:</strong> {selectedTicket.notes || 'Không có ghi chú'}</p>
               </div>
             </div>

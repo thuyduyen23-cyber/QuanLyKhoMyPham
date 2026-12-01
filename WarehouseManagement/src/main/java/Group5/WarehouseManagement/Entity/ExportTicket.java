@@ -41,18 +41,14 @@ public class ExportTicket {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "branch_id", nullable = false)
-    private Branch branch; 
+    private Branch branch;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "target_branch_id")
-    private Branch targetBranch; // Chi nhánh tiếp nhận hàng (dùng khi xuất luân chuyển TRANSFER) 
+    private Branch targetBranch; // Chi nhánh tiếp nhận hàng (dùng khi xuất luân chuyển TRANSFER)
 
     @Column(name = "export_type", length = 50)
-    private String exportType; // SALE, RETURN_SUPPLIER, DISPOSAL
-
-    @Column(name = "status", length = 50)
-    @Builder.Default
-    private String status = "PENDING"; // PENDING, COMPLETED, CANCELLED
+    private String exportType; // TRANSFER, RETURN_SUPPLIER, DISPOSAL
 
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
