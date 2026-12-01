@@ -62,7 +62,7 @@ function MainApp() {
         setCurrentView('users');
       }
     } else if (user.role === 'STAFF') {
-      const restrictedForStaff = ['users', 'dashboard', 'reports', 'categories', 'suppliers', 'branches'];
+      const restrictedForStaff = ['users', 'dashboard', 'reports', 'categories', 'branches'];
       if (restrictedForStaff.includes(currentView)) {
         setCurrentView('products');
       }

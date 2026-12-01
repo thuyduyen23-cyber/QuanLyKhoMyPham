@@ -45,7 +45,7 @@ export default function Sidebar({ currentView, setCurrentView, onOpenProfile }) 
     { id: 'batches', name: 'Kiểm Soát Lô & Cận Date', icon: CalendarClock, roles: ['MANAGER', 'STAFF'], highlight: true },
     { id: 'imports', name: 'Quản Trị Nhập Kho', icon: ArrowDownToLine, roles: ['MANAGER', 'STAFF'] },
     { id: 'exports', name: 'Điều Phối Xuất Kho', icon: ArrowUpFromLine, roles: ['MANAGER', 'STAFF'] },
-    { id: 'suppliers', name: 'Đối Tác Cung Ứng', icon: Truck, roles: ['MANAGER'] },
+    { id: 'suppliers', name: 'Đối Tác Cung Ứng', icon: Truck, roles: ['MANAGER', 'STAFF'] },
     { id: 'branches', name: 'Mạng Lưới Điểm Kho', icon: Building2, roles: ['MANAGER'] },
   ];
 

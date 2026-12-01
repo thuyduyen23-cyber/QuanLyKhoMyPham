@@ -37,6 +37,7 @@ import Group5.WarehouseManagement.Exception.BadRequestException;
 import Group5.WarehouseManagement.Exception.ResourceNotFoundException;
 import Group5.WarehouseManagement.Mapper.ImportTicketMapper;
 import Group5.WarehouseManagement.Repository.BatchRepository;
+import Group5.WarehouseManagement.Repository.BranchRepository;
 import Group5.WarehouseManagement.Repository.ImportTicketDetailRepository;
 import Group5.WarehouseManagement.Repository.ImportTicketRepository;
 import Group5.WarehouseManagement.Repository.ProductRepository;
@@ -60,6 +61,7 @@ public class IImportTicketService implements ImportTicketService {
     private final SupplierRepository supplierRepository;
     private final ProductRepository productRepository;
     private final BatchRepository batchRepository;
+    private final BranchRepository branchRepository;
     private final UserRepository userRepository;
     private final ImportTicketMapper importTicketMapper;
     private final BatchCodeGenerator batchCodeGenerator;
@@ -71,7 +73,9 @@ public class IImportTicketService implements ImportTicketService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản '" + username + "'"));
         Branch branch = employee.getBranch();
         if (branch == null) {
-            throw new BadRequestException("Tài khoản chưa thuộc chi nhánh nào nên không thể lập phiếu nhập");
+            branch = branchRepository.findByIsActiveTrueOrderByBranchNameAsc().stream()
+                    .findFirst()
+                    .orElseThrow(() -> new BadRequestException("Hệ thống chưa có điểm kho nào đang hoạt động để lập phiếu nhập"));
         }
         Supplier supplier = supplierRepository.findById(request.getSupplierId())
                 .orElseThrow(() -> new ResourceNotFoundException(

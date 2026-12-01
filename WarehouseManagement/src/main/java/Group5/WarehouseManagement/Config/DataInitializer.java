@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 import Group5.WarehouseManagement.Entity.Batch;
 import Group5.WarehouseManagement.Entity.Branch;
+import Group5.WarehouseManagement.Entity.Brand;
 import Group5.WarehouseManagement.Entity.Category;
 import Group5.WarehouseManagement.Entity.FinancialReport;
 import Group5.WarehouseManagement.Entity.Product;
@@ -20,6 +21,7 @@ import Group5.WarehouseManagement.Entity.Supplier;
 import Group5.WarehouseManagement.Entity.User;
 import Group5.WarehouseManagement.Repository.BatchRepository;
 import Group5.WarehouseManagement.Repository.BranchRepository;
+import Group5.WarehouseManagement.Repository.BrandRepository;
 import Group5.WarehouseManagement.Repository.CategoryRepository;
 import Group5.WarehouseManagement.Repository.FinancialReportRepository;
 import Group5.WarehouseManagement.Repository.ProductRepository;
@@ -50,6 +52,7 @@ public class DataInitializer implements CommandLineRunner {
     private final SupplierRepository supplierRepo;
     private final ProductRepository productRepo;
     private final BatchRepository batchRepo;
+    private final BrandRepository brandRepo;
     private final FinancialReportRepository financialReportRepo;
     private final PasswordEncoder encoder;
     private final JdbcTemplate jdbcTemplate;
@@ -352,6 +355,26 @@ public class DataInitializer implements CommandLineRunner {
                 if (changed) {
                     productRepo.save(p);
                 }
+            }
+
+            // Khởi tạo danh mục Thương hiệu mỹ phẩm trong bảng brands (DBeaver)
+            if (brandRepo.count() == 0) {
+                List<Supplier> allSups = supplierRepo.findAll();
+                Supplier sup1 = allSups.size() > 0 ? allSups.get(0) : null;
+                Supplier sup2 = allSups.size() > 1 ? allSups.get(1) : sup1;
+                Supplier sup3 = allSups.size() > 2 ? allSups.get(2) : sup1;
+                Supplier sup4 = allSups.size() > 3 ? allSups.get(3) : sup1;
+
+                brandRepo.saveAll(List.of(
+                        Brand.builder().brandCode("TH-LRP").brandName("La Roche-Posay").supplier(sup1).country("Pháp").description("Thương hiệu dược mỹ phẩm hàng đầu cho làn da nhạy cảm").status("ACTIVE").build(),
+                        Brand.builder().brandCode("TH-CERAVE").brandName("CeraVe").supplier(sup1).country("Mỹ").description("Thương hiệu chăm sóc da phát triển bởi các chuyên gia da liễu").status("ACTIVE").build(),
+                        Brand.builder().brandCode("TH-BIO").brandName("Bioderma").supplier(sup1).country("Pháp").description("Thương hiệu dược mỹ phẩm sinh học hàng đầu nước Pháp").status("ACTIVE").build(),
+                        Brand.builder().brandCode("TH-SHISEIDO").brandName("Shiseido").supplier(sup2).country("Nhật Bản").description("Thương hiệu mỹ phẩm cao cấp lâu đời Nhật Bản").status("ACTIVE").build(),
+                        Brand.builder().brandCode("TH-ANESSA").brandName("Anessa").supplier(sup2).country("Nhật Bản").description("Nhãn hàng chống nắng số 1 Nhật Bản thuộc tập đoàn Shiseido").status("ACTIVE").build(),
+                        Brand.builder().brandCode("TH-INNIS").brandName("Innisfree").supplier(sup3).country("Hàn Quốc").description("Thương hiệu mỹ phẩm chiết xuất thiên nhiên từ đảo Jeju").status("ACTIVE").build(),
+                        Brand.builder().brandCode("TH-LANEIGE").brandName("Laneige").supplier(sup3).country("Hàn Quốc").description("Thương hiệu dưỡng ẩm hàng đầu châu Á").status("ACTIVE").build(),
+                        Brand.builder().brandCode("TH-COCOON").brandName("Cocoon").supplier(sup4).country("Việt Nam").description("Mỹ phẩm thuần chay từ nguyên liệu thiên nhiên Việt Nam").status("ACTIVE").build()
+                ));
             }
 
             // Tự động xóa 3 cột cũ (branch_id, created_by, created_at) nếu bảng financial_reports đã được tạo từ lần chạy trước

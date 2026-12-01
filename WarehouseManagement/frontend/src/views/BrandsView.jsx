@@ -16,10 +16,13 @@ import {
   Building
 } from 'lucide-react';
 import { warehouseService } from '../services/warehouseService';
+import { useAuth } from '../context/AuthContext';
 import Modal from '../components/Modal';
 import CustomSelect from '../components/CustomSelect';
 
 export default function BrandsView() {
+  const { user } = useAuth();
+  const canManage = user?.role === 'ADMIN' || user?.role === 'MANAGER';
   const [brands, setBrands] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -212,13 +215,15 @@ export default function BrandsView() {
           </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold shadow-md shadow-[#248277]/20 transition-all cursor-pointer active:scale-95"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Thêm Thương Hiệu Mới</span>
-        </button>
+        {canManage && (
+          <button
+            onClick={openCreateModal}
+            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#248277] to-[#358F80] hover:from-[#14746F] hover:to-[#248277] text-white rounded-xl text-xs font-bold shadow-md shadow-[#248277]/20 transition-all cursor-pointer active:scale-95"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Thêm Thương Hiệu Mới</span>
+          </button>
+        )}
       </div>
 
       {/* Top 4 Metric Cards */}
@@ -350,7 +355,7 @@ export default function BrandsView() {
                   <th className="py-3 px-4">Quốc Gia</th>
                   <th className="py-3 px-4">Mặt Hàng</th>
                   <th className="py-3 px-4">Mô Tả Định Vị</th>
-                  <th className="py-3 px-4 text-right">Thao Tác</th>
+                  {canManage && <th className="py-3 px-4 text-right">Thao Tác</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -395,24 +400,26 @@ export default function BrandsView() {
                     <td className="py-3.5 px-4 max-w-xs text-slate-500 text-[11px] truncate">
                       {b.description || 'Chưa có mô tả'}
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          onClick={() => openEditModal(b)}
-                          className="p-1.5 text-slate-500 hover:text-[#036666] hover:bg-[#E8F8F0] rounded-lg transition-colors cursor-pointer"
-                          title="Chỉnh sửa thông tin"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => setBrandToDelete(b)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                          title="Xóa thương hiệu"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
+                    {canManage && (
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            onClick={() => openEditModal(b)}
+                            className="p-1.5 text-slate-500 hover:text-[#036666] hover:bg-[#E8F8F0] rounded-lg transition-colors cursor-pointer"
+                            title="Chỉnh sửa thông tin"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setBrandToDelete(b)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                            title="Xóa thương hiệu"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
