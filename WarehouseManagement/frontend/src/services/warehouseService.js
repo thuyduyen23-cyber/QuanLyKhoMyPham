@@ -1469,7 +1469,7 @@ export const warehouseService = {
       isBackendLive = true;
       return res;
     } catch (err) {
-      if (err.status === 400 || err.status === 409) throw new Error(err.message);
+      if (err.status && err.status >= 400 && err.status < 500) throw new Error(err.message);
       isBackendLive = false;
       const newSup = {
         id: Date.now(),
@@ -1508,7 +1508,7 @@ export const warehouseService = {
       isBackendLive = true;
       return res;
     } catch (err) {
-      if (err.status === 400 || err.status === 409) throw new Error(err.message);
+      if (err.status && err.status >= 400 && err.status < 500) throw new Error(err.message);
       isBackendLive = false;
       const idx = localSuppliers.findIndex(s => s.id === Number(id));
       if (idx !== -1) {
@@ -1679,7 +1679,7 @@ export const warehouseService = {
       isBackendLive = true;
       return res;
     } catch (err) {
-      if (err.status === 400 || err.status === 409) throw new Error(err.message);
+      if (err.status && err.status >= 400 && err.status < 500) throw new Error(err.message);
       isBackendLive = false;
       const idx = localBranches.findIndex(b => b.branchId === Number(id));
       if (idx !== -1) {
@@ -1715,7 +1715,7 @@ export const warehouseService = {
       isBackendLive = true;
       return res;
     } catch (err) {
-      if (err.status === 400 || err.status === 409) throw new Error(err.message);
+      if (err.status && err.status >= 400 && err.status < 500) throw new Error(err.message);
       isBackendLive = false;
       const maxId = localBranches.reduce((max, b) => Math.max(max, Number(b.branchId) || 0), 0);
       const newB = {
@@ -1786,9 +1786,11 @@ export const warehouseService = {
     };
 
     try {
-      const res = await api.get('/admin/users');
+      const res = await api.get('/admin/users?size=100');
       isBackendLive = true;
       const synced = syncStaffCodes(res.content || []);
+      localUsers = synced;
+      setLocalData(MOCK_USERS_KEY, localUsers);
       return { users: synced, total: res.totalElements, isLive: true };
     } catch (err) {
       isBackendLive = false;
@@ -1825,10 +1827,16 @@ export const warehouseService = {
       isBackendLive = true;
       return res;
     } catch (err) {
+      if (err.status && err.status >= 400 && err.status < 500) {
+        throw new Error(err.message);
+      }
       isBackendLive = false;
-      // Check duplicate username
+      // Check duplicate username / staffCode / CCCD / phone / email
       if (localUsers.some(u => u.username.toLowerCase() === payload.username.trim().toLowerCase())) {
         throw new Error(`Tên đăng nhập '${payload.username}' đã tồn tại trên hệ thống`);
+      }
+      if (payload.staffCode && localUsers.some(u => u.staffCode && u.staffCode.trim().toUpperCase() === payload.staffCode.trim().toUpperCase())) {
+        throw new Error(`Mã nhân viên '${payload.staffCode}' đã được đăng ký bởi nhân sự khác`);
       }
       if (payload.citizenId && localUsers.some(u => u.citizenId && u.citizenId.trim() === payload.citizenId.trim())) {
         throw new Error(`Số CCCD '${payload.citizenId}' đã được đăng ký bởi nhân sự khác`);
@@ -1952,22 +1960,40 @@ export const warehouseService = {
     try {
       const res = await api.put(`/admin/users/${userId}`, userData);
       isBackendLive = true;
+      const idx = localUsers.findIndex(u => String(u.userId) === String(userId));
+      if (idx !== -1 && res) {
+        localUsers[idx] = { ...localUsers[idx], ...res };
+        setLocalData(MOCK_USERS_KEY, localUsers);
+      }
       return res;
     } catch (err) {
+      // Nếu lỗi 4xx từ Backend (trùng dữ liệu, dữ liệu không hợp lệ, cấm quyền) -> CHẶN NGAY, không fallback
+      if (err.status && err.status >= 400 && err.status < 500) {
+        throw new Error(err.message);
+      }
+      // Nếu lỗi 5xx / mạng (Backend chưa chạy hoặc proxy 500) -> fallback local kèm kiểm tra trùng đầy đủ
       isBackendLive = false;
-      const idx = localUsers.findIndex(u => u.userId === Number(userId));
+      const idx = localUsers.findIndex(u => String(u.userId) === String(userId));
       if (idx !== -1) {
         if (userData.role === 'ADMIN' && localUsers[idx].role !== 'ADMIN') {
           throw new Error("Không thể gán quyền ADMIN! Chỉ có thể gán STAFF hoặc MANAGER.");
         }
-        if (userData.citizenId && localUsers.some(u => u.userId !== Number(userId) && u.citizenId && u.citizenId.trim() === userData.citizenId.trim())) {
-          throw new Error(`Số CCCD '${userData.citizenId}' đã được sử dụng bởi nhân sự khác`);
+        const cleanStaffCode = (userData.staffCode || '').trim().toUpperCase();
+        const cleanCccd = (userData.citizenId || '').trim();
+        const cleanPhone = (userData.phoneNumber || '').trim();
+        const cleanEmail = (userData.email || '').trim().toLowerCase();
+
+        if (cleanStaffCode && localUsers.some(u => String(u.userId) !== String(userId) && (u.staffCode || '').trim().toUpperCase() === cleanStaffCode)) {
+          throw new Error(`Mã nhân viên '${cleanStaffCode}' đã được sử dụng bởi nhân sự khác`);
         }
-        if (userData.phoneNumber && localUsers.some(u => u.userId !== Number(userId) && u.phoneNumber && u.phoneNumber.trim() === userData.phoneNumber.trim())) {
-          throw new Error(`Số điện thoại '${userData.phoneNumber}' đã được sử dụng bởi nhân sự khác`);
+        if (cleanCccd && localUsers.some(u => String(u.userId) !== String(userId) && (u.citizenId || '').trim() === cleanCccd)) {
+          throw new Error(`Số CCCD '${cleanCccd}' đã được sử dụng bởi nhân sự khác`);
         }
-        if (userData.email && localUsers.some(u => u.userId !== Number(userId) && u.email && u.email.trim().toLowerCase() === userData.email.trim().toLowerCase())) {
-          throw new Error(`Email '${userData.email}' đã được sử dụng bởi nhân sự khác`);
+        if (cleanPhone && localUsers.some(u => String(u.userId) !== String(userId) && (u.phoneNumber || '').trim() === cleanPhone)) {
+          throw new Error(`Số điện thoại '${cleanPhone}' đã được sử dụng bởi nhân sự khác`);
+        }
+        if (cleanEmail && localUsers.some(u => String(u.userId) !== String(userId) && (u.email || '').trim().toLowerCase() === cleanEmail)) {
+          throw new Error(`Email '${cleanEmail}' đã được sử dụng bởi nhân sự khác`);
         }
 
         const branch = localBranches.find(b => b.branchId === Number(userData.branchId));
@@ -2015,22 +2041,34 @@ export const warehouseService = {
         branchId: res.branchId,
         branchName: res.branchName
       };
+      const idx = localUsers.findIndex(u => (u.username || '').toLowerCase() === (res.username || currentUsername || '').toLowerCase());
+      if (idx !== -1) {
+        localUsers[idx] = { ...localUsers[idx], ...updated };
+        setLocalData(MOCK_USERS_KEY, localUsers);
+      }
       setCurrentUserToStorage(updated);
       return updated;
     } catch (err) {
+      if (err.status && err.status >= 400 && err.status < 500) {
+        throw new Error(err.message);
+      }
       isBackendLive = false;
       const uname = currentUsername || "";
       const idx = localUsers.findIndex(u => u.username.toLowerCase() === uname.toLowerCase());
       if (idx !== -1) {
         const curId = localUsers[idx].userId;
-        if (profileData.citizenId && localUsers.some(u => u.userId !== curId && u.citizenId && u.citizenId.trim() === profileData.citizenId.trim())) {
-          throw new Error(`Số CCCD '${profileData.citizenId}' đã được sử dụng bởi nhân sự khác`);
+        const cleanCccd = (profileData.citizenId || '').trim();
+        const cleanPhone = (profileData.phoneNumber || '').trim();
+        const cleanEmail = (profileData.email || '').trim().toLowerCase();
+
+        if (cleanCccd && localUsers.some(u => String(u.userId) !== String(curId) && (u.citizenId || '').trim() === cleanCccd)) {
+          throw new Error(`Số CCCD '${cleanCccd}' đã được sử dụng bởi nhân sự khác`);
         }
-        if (profileData.phoneNumber && localUsers.some(u => u.userId !== curId && u.phoneNumber && u.phoneNumber.trim() === profileData.phoneNumber.trim())) {
-          throw new Error(`Số điện thoại '${profileData.phoneNumber}' đã được sử dụng bởi nhân sự khác`);
+        if (cleanPhone && localUsers.some(u => String(u.userId) !== String(curId) && (u.phoneNumber || '').trim() === cleanPhone)) {
+          throw new Error(`Số điện thoại '${cleanPhone}' đã được sử dụng bởi nhân sự khác`);
         }
-        if (profileData.email && localUsers.some(u => u.userId !== curId && u.email && u.email.trim().toLowerCase() === profileData.email.trim().toLowerCase())) {
-          throw new Error(`Email '${profileData.email}' đã được sử dụng bởi nhân sự khác`);
+        if (cleanEmail && localUsers.some(u => String(u.userId) !== String(curId) && (u.email || '').trim().toLowerCase() === cleanEmail)) {
+          throw new Error(`Email '${cleanEmail}' đã được sử dụng bởi nhân sự khác`);
         }
 
         localUsers[idx] = {

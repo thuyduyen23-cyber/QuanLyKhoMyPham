@@ -391,6 +391,11 @@ export default function UsersView() {
     }
 
     if (!isTargetAdmin) {
+      const cleanStaffCode = (data.staffCode || '').trim().toUpperCase();
+      if (cleanStaffCode && users.some(u => String(u.userId) !== String(excludeUserId) && (u.staffCode || '').trim().toUpperCase() === cleanStaffCode)) {
+        return `Mã nhân viên "${cleanStaffCode}" đã tồn tại và đang thuộc về nhân sự khác trên hệ thống!`;
+      }
+
       const cleanCccd = (data.citizenId || '').trim();
       if (!cleanCccd) {
         return 'Vui lòng nhập số Căn cước công dân (CCCD)';
@@ -398,7 +403,7 @@ export default function UsersView() {
       if (!/^0[0-9]{11}$/.test(cleanCccd)) {
         return 'Số CCCD phải gồm đúng 12 chữ số và bắt đầu bằng số 0 (chuẩn CCCD Việt Nam)';
       }
-      if (users.some(u => Number(u.userId) !== Number(excludeUserId) && (u.citizenId || '').trim() === cleanCccd)) {
+      if (users.some(u => String(u.userId) !== String(excludeUserId) && (u.citizenId || '').trim() === cleanCccd)) {
         return `Số CCCD "${cleanCccd}" đã tồn tại và đang thuộc về nhân sự khác trên hệ thống!`;
       }
 
@@ -409,7 +414,7 @@ export default function UsersView() {
       if (!/^0[0-9]{9}$/.test(cleanPhone)) {
         return 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0 (Ví dụ: 0901234567)';
       }
-      if (users.some(u => Number(u.userId) !== Number(excludeUserId) && (u.phoneNumber || '').trim() === cleanPhone)) {
+      if (users.some(u => String(u.userId) !== String(excludeUserId) && (u.phoneNumber || '').trim() === cleanPhone)) {
         return `Số điện thoại "${cleanPhone}" đã tồn tại và đang thuộc về nhân sự khác trên hệ thống!`;
       }
 
@@ -423,7 +428,7 @@ export default function UsersView() {
       if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanEmail)) {
         return 'Email không đúng định dạng chuẩn (Ví dụ: nhanvien@gmail.com hoặc nhanvien@cosmetic.vn)';
       }
-      if (users.some(u => Number(u.userId) !== Number(excludeUserId) && (u.email || '').trim().toLowerCase() === cleanEmail)) {
+      if (users.some(u => String(u.userId) !== String(excludeUserId) && (u.email || '').trim().toLowerCase() === cleanEmail)) {
         return `Email "${cleanEmail}" đã tồn tại và đang thuộc về nhân sự khác trên hệ thống!`;
       }
     }
