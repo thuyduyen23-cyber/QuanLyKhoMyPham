@@ -456,7 +456,7 @@ export const warehouseService = {
       if (params.categoryId) query.set('categoryId', params.categoryId);
       if (params.status) query.set('status', params.status);
       if (params.page !== undefined) query.set('page', params.page);
-      if (params.size !== undefined) query.set('size', params.size);
+      query.set('size', params.size !== undefined ? params.size : 100);
 
       const res = await api.get(`/products?${query.toString()}`);
       isBackendLive = true;
@@ -1181,7 +1181,7 @@ export const warehouseService = {
         }));
       };
 
-      const res = await api.get('/export-tickets');
+      const res = await api.get('/export-tickets?size=100');
       isBackendLive = true;
       return { tickets: enrichTicketBatchDates(res.content), total: res.totalElements, isLive: true };
     } catch (err) {
@@ -1427,7 +1427,7 @@ export const warehouseService = {
   // --- SUPPLIERS ---
   getSuppliers: async () => {
     try {
-      const res = await api.get('/suppliers');
+      const res = await api.get('/suppliers?size=100');
       isBackendLive = true;
       const list = (res.content || []).map(s => ({
         ...s,
@@ -1645,7 +1645,7 @@ export const warehouseService = {
   // --- BRANCHES ---
   getBranches: async () => {
     try {
-      const res = await api.get('/branches');
+      const res = await api.get('/branches?size=100');
       isBackendLive = true;
       return { branches: res.content, total: res.totalElements, isLive: true };
     } catch (err) {

@@ -163,13 +163,18 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
   };
 
   const addLine = () => {
-    const p = products[0];
+    const availableProds = products.filter(p => {
+      if (p.status === 'INACTIVE' || p.status === 'DISCONTINUED') return false;
+      const validB = getValidBatchesForProduct(p.productId, exportType, batches);
+      return validB.reduce((s, b) => s + (Number(b.quantity) || 0), 0) > 0;
+    });
+    const p = availableProds[0] || products.find(item => item.status !== 'INACTIVE' && item.status !== 'DISCONTINUED') || products[0];
     setDetails([
       ...details,
       {
         productId: p ? p.productId : '',
         batchId: '',
-        quantity: 5,
+        quantity: 1,
         unitPrice: p ? (p.importPrice || 0) : 0
       }
     ]);
@@ -1109,18 +1114,17 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                         )}
                       </div>
                       {(() => {
-                        const activeSupplierIds = new Set(suppliers.filter(s => s.isActive !== false).map(s => Number(s.id)));
-                        const activeBrandNames = new Set(
-                          brands
-                            .filter(b => !b.supplierId || activeSupplierIds.has(Number(b.supplierId)))
-                            .map(b => (b.brandName || '').toLowerCase())
-                        );
-                        const exportableProducts = products.filter(p => {
-                          if (p.status === 'INACTIVE' || p.status === 'DISCONTINUED') return false;
-                          if (p.supplierId && suppliers.length > 0 && !activeSupplierIds.has(Number(p.supplierId))) return false;
-                          if (p.brand && brands.length > 0 && !activeBrandNames.has(p.brand.toLowerCase())) return false;
-                          return true;
-                        });
+                        // Hiển thị TẤT CẢ sản phẩm đang kinh doanh còn hàng trong tồn kho (hoặc đang được chọn ở dòng này)
+                        // Không ẩn sản phẩm chỉ vì thương hiệu chưa khai báo trong danh sách brands
+                        const exportableProducts = products
+                          .filter(p => {
+                            if (p.status === 'INACTIVE' || p.status === 'DISCONTINUED') return false;
+                            const pValidBatches = getValidBatchesForProduct(p.productId, exportType, batches);
+                            const pValidTotal = pValidBatches.reduce((s, b) => s + (Number(b.quantity) || 0), 0);
+                            return pValidTotal > 0 || Number(line.productId) === Number(p.productId);
+                          })
+                          .sort((a, b) => (Number(b.stockQuantity) || 0) - (Number(a.stockQuantity) || 0));
+
                         return (
                           <CustomSelect
                             value={line.productId}
@@ -1147,7 +1151,7 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                                 disabled: isOutTemp
                               };
                             })}
-                            placeholder="-- Chọn sản phẩm --"
+                            placeholder="-- Chọn hoặc tìm sản phẩm còn tồn kho --"
                             rounded="rounded-xl"
                             buttonClassName="h-[38px] !py-0 px-3"
                             searchable={true}

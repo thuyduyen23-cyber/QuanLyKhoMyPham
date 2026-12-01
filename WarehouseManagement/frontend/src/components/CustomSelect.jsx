@@ -117,7 +117,7 @@ export default function CustomSelect({
     if (left < 12) left = 12;
 
     if (openUpward) {
-      const maxHeight = Math.min(260, Math.max(110, spaceAbove - 16));
+      const maxHeight = Math.min(340, Math.max(140, spaceAbove - 16));
       setDropdownStyle({
         top: 'auto',
         bottom: `${Math.max(8, viewportHeight - rect.top + 6)}px`,
@@ -127,7 +127,7 @@ export default function CustomSelect({
         placement: 'top',
       });
     } else {
-      const maxHeight = Math.min(260, Math.max(110, spaceBelow - 16));
+      const maxHeight = Math.min(340, Math.max(140, spaceBelow - 16));
       setDropdownStyle({
         top: `${rect.bottom + 6}px`,
         bottom: 'auto',
