@@ -79,7 +79,6 @@ public class IExportTicketService implements ExportTicketService {
                 .branch(branch)
                 .targetBranch(targetBranch)
                 .exportType(exportType)
-                .status("COMPLETED")
                 .notes(request.getNotes())
                 .details(new ArrayList<>())
                 .build();
@@ -237,7 +236,7 @@ public class IExportTicketService implements ExportTicketService {
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, size), sort);
 
         Page<ExportTicket> pageResult = exportTicketRepository.searchTickets(
-                fromTime, toTime, branchId, status, exportType, pageable);
+                fromTime, toTime, branchId, exportType, pageable);
 
         List<ExportTicketResponse> content = pageResult.getContent().stream()
                 .map(this::toResponse)
@@ -292,7 +291,6 @@ public class IExportTicketService implements ExportTicketService {
                 .targetBranchId(ticket.getTargetBranch() != null ? ticket.getTargetBranch().getBranchId() : null)
                 .targetBranchName(ticket.getTargetBranch() != null ? ticket.getTargetBranch().getBranchName() : null)
                 .exportType(ticket.getExportType())
-                .status(ticket.getStatus())
                 .notes(ticket.getNotes())
                 .totalAmount(total)
                 .totalQuantity(totalQty)

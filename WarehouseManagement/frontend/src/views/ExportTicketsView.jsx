@@ -716,20 +716,19 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                 <th className="py-3.5 px-3 whitespace-nowrap">Người lập</th>
                 <th className="py-3.5 px-3 text-center whitespace-nowrap">Tổng SL</th>
                 <th className="py-3.5 px-3 text-right whitespace-nowrap">Tổng tiền</th>
-                <th className="py-3.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
                 <th className="py-3.5 px-4 text-center whitespace-nowrap">Hành động</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan="9" className="py-12 text-center text-slate-400">
+                  <td colSpan="8" className="py-12 text-center text-slate-400">
                     Đang tải danh sách phiếu xuất kho...
                   </td>
                 </tr>
               ) : filteredTickets.length === 0 ? (
                 <tr>
-                  <td colSpan="9" className="py-12 text-center text-slate-400">
+                  <td colSpan="8" className="py-12 text-center text-slate-400">
                     Không có phiếu xuất kho nào phù hợp với bộ lọc này
                   </td>
                 </tr>
@@ -786,11 +785,6 @@ export default function ExportTicketsView({ onSelectTicketForPrint }) {
                       </td>
                       <td className="py-3.5 px-3 text-right font-black text-[#036666] text-sm">
                         {formatVND(t.totalAmount)}
-                      </td>
-                      <td className="py-3.5 px-3 text-center">
-                        <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#E8F8F0] text-[#036666] border border-[#BDEFD4]">
-                          {t.status === 'COMPLETED' ? 'Hoàn thành' : (t.status || 'Hoàn thành')}
-                        </span>
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">

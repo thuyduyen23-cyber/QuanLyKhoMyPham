@@ -439,6 +439,15 @@ public class DataInitializer implements CommandLineRunner {
             if (brandCodeCol != null && brandCodeCol > 0) {
                 jdbcTemplate.execute("ALTER TABLE brands DROP COLUMN `brand_code`");
             }
+            for (String tbl : List.of("import_tickets", "export_tickets")) {
+                Integer stCol = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                        + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'status'",
+                        Integer.class, tbl);
+                if (stCol != null && stCol > 0) {
+                    jdbcTemplate.execute("ALTER TABLE `" + tbl + "` DROP COLUMN `status`");
+                }
+            }
         } catch (Exception ignored) {
         }
     }

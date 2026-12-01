@@ -8,8 +8,6 @@ import java.util.List;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -34,12 +32,6 @@ import lombok.Setter;
 @Builder
 public class ImportTicket {
 
-    /** COMPLETED: đã nhập kho (tồn đã cộng). CANCELLED: đã hủy (tồn đã trừ lại). */
-    public enum ImportStatus {
-        COMPLETED,
-        CANCELLED
-    }
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "receipt_id")
@@ -59,11 +51,6 @@ public class ImportTicket {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "branch_id", nullable = false)
     private Branch branch;
-
-    @Column(name = "status", nullable = false, length = 30)
-    @Enumerated(EnumType.STRING)
-    @Builder.Default
-    private ImportStatus status = ImportStatus.COMPLETED;
 
     @Column(name = "notes", length = 500)
     private String notes;
