@@ -29,9 +29,6 @@ public class Brand {
     @Column(name = "brand_id")
     private Long brandId;
 
-    @Column(name = "brand_code", unique = true, length = 30)
-    private String brandCode;
-
     @Column(name = "brand_name", unique = true, nullable = false, length = 100)
     private String brandName;
 
