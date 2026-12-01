@@ -448,6 +448,25 @@ public class DataInitializer implements CommandLineRunner {
                     jdbcTemplate.execute("ALTER TABLE `" + tbl + "` DROP COLUMN `status`");
                 }
             }
+            // Xóa cột dư product_id khỏi export_ticket_details (vì đã liên kết qua batch_id -> batches.product_id)
+            List<String> expDetailFks = jdbcTemplate.queryForList(
+                    "SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE "
+                    + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'export_ticket_details' "
+                    + "AND COLUMN_NAME = 'product_id' AND REFERENCED_TABLE_NAME IS NOT NULL",
+                    String.class);
+            for (String fk : expDetailFks) {
+                try {
+                    jdbcTemplate.execute("ALTER TABLE export_ticket_details DROP FOREIGN KEY `" + fk + "`");
+                } catch (Exception ignored) {
+                }
+            }
+            Integer expProdCol = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'export_ticket_details' AND COLUMN_NAME = 'product_id'",
+                    Integer.class);
+            if (expProdCol != null && expProdCol > 0) {
+                jdbcTemplate.execute("ALTER TABLE export_ticket_details DROP COLUMN `product_id`");
+            }
         } catch (Exception ignored) {
         }
     }

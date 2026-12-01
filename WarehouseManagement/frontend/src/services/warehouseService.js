@@ -784,9 +784,7 @@ export const warehouseService = {
       const savedCodes = getLocalData('mock_cosmetic_used_batch_codes', []);
       const allUsed = Array.from(new Set([...savedCodes, ...Array.from(seenCodes)]));
       setLocalData('mock_cosmetic_used_batch_codes', allUsed);
-      const enriched = merged
-        .filter(b => (Number(b.quantity) || 0) > 0)
-        .map(enrichBatch);
+      const enriched = merged.map(enrichBatch);
       return { batches: enriched, isLive: true };
     } catch (err) {
       isBackendLive = false;
@@ -841,9 +839,7 @@ export const warehouseService = {
         setLocalData(MOCK_BATCHES_KEY, localBatches);
       }
 
-      const enriched = localBatches
-        .filter(b => (Number(b.quantity) || 0) > 0)
-        .map(enrichBatch);
+      const enriched = localBatches.map(enrichBatch);
       return { batches: enriched, isLive: false };
     }
   },
