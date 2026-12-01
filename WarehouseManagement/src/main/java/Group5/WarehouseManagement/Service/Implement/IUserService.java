@@ -75,6 +75,13 @@ public class IUserService implements UserService {
             throw new DuplicateResourceException("Tên đăng nhập '" + username + "' đã tồn tại trên hệ thống");
         }
 
+        if (req.getStaffCode() != null && !req.getStaffCode().isBlank()) {
+            String staffCode = req.getStaffCode().trim().toUpperCase();
+            if (userRepository.existsByStaffCodeIgnoreCase(staffCode)) {
+                throw new DuplicateResourceException("Mã nhân viên '" + staffCode + "' đã tồn tại trên hệ thống");
+            }
+        }
+
         if (req.getCitizenId() != null && !req.getCitizenId().isBlank()) {
             String citizenId = req.getCitizenId().trim();
             if (userRepository.existsByCitizenId(citizenId)) {
@@ -91,7 +98,7 @@ public class IUserService implements UserService {
 
         if (req.getEmail() != null && !req.getEmail().isBlank()) {
             String email = req.getEmail().trim().toLowerCase();
-            if (userRepository.existsByEmail(email)) {
+            if (userRepository.existsByEmailIgnoreCase(email)) {
                 throw new DuplicateResourceException("Email '" + email + "' đã được sử dụng trên hệ thống");
             }
         }
@@ -130,6 +137,14 @@ public class IUserService implements UserService {
             ensureNotLastAdmin();
         }
 
+        // Kiểm tra trùng lặp Mã nhân viên với người dùng khác
+        if (req.getStaffCode() != null && !req.getStaffCode().isBlank()) {
+            String staffCode = req.getStaffCode().trim().toUpperCase();
+            if (userRepository.existsByStaffCodeIgnoreCaseAndUserIdNot(staffCode, id)) {
+                throw new DuplicateResourceException("Mã nhân viên '" + staffCode + "' đã được sử dụng bởi nhân sự khác");
+            }
+        }
+
         // Kiểm tra trùng lặp CCCD với người dùng khác
         if (req.getCitizenId() != null && !req.getCitizenId().isBlank()) {
             String citizenId = req.getCitizenId().trim();
@@ -146,10 +161,10 @@ public class IUserService implements UserService {
             }
         }
 
-        // Kiểm tra trùng lặp Email với người dùng khác
+        // Kiểm tra trùng lặp Email với người dùng khác (không phân biệt hoa/thường)
         if (req.getEmail() != null && !req.getEmail().isBlank()) {
             String email = req.getEmail().trim().toLowerCase();
-            if (userRepository.existsByEmailAndUserIdNot(email, id)) {
+            if (userRepository.existsByEmailIgnoreCaseAndUserIdNot(email, id)) {
                 throw new DuplicateResourceException("Email '" + email + "' đã được sử dụng bởi nhân sự khác");
             }
         }
@@ -256,10 +271,10 @@ public class IUserService implements UserService {
             }
         }
 
-        // Kiểm tra trùng lặp Email với người dùng khác
+        // Kiểm tra trùng lặp Email với người dùng khác (không phân biệt hoa/thường)
         if (req.getEmail() != null && !req.getEmail().isBlank()) {
             String email = req.getEmail().trim().toLowerCase();
-            if (userRepository.existsByEmailAndUserIdNot(email, user.getUserId())) {
+            if (userRepository.existsByEmailIgnoreCaseAndUserIdNot(email, user.getUserId())) {
                 throw new DuplicateResourceException("Email '" + email + "' đã được sử dụng bởi nhân sự khác");
             }
         }
