@@ -366,14 +366,14 @@ public class DataInitializer implements CommandLineRunner {
                 Supplier sup4 = allSups.size() > 3 ? allSups.get(3) : sup1;
 
                 brandRepo.saveAll(List.of(
-                        Brand.builder().brandCode("TH-LRP").brandName("La Roche-Posay").supplier(sup1).country("Pháp").description("Thương hiệu dược mỹ phẩm hàng đầu cho làn da nhạy cảm").status("ACTIVE").build(),
-                        Brand.builder().brandCode("TH-CERAVE").brandName("CeraVe").supplier(sup1).country("Mỹ").description("Thương hiệu chăm sóc da phát triển bởi các chuyên gia da liễu").status("ACTIVE").build(),
-                        Brand.builder().brandCode("TH-BIO").brandName("Bioderma").supplier(sup1).country("Pháp").description("Thương hiệu dược mỹ phẩm sinh học hàng đầu nước Pháp").status("ACTIVE").build(),
-                        Brand.builder().brandCode("TH-SHISEIDO").brandName("Shiseido").supplier(sup2).country("Nhật Bản").description("Thương hiệu mỹ phẩm cao cấp lâu đời Nhật Bản").status("ACTIVE").build(),
-                        Brand.builder().brandCode("TH-ANESSA").brandName("Anessa").supplier(sup2).country("Nhật Bản").description("Nhãn hàng chống nắng số 1 Nhật Bản thuộc tập đoàn Shiseido").status("ACTIVE").build(),
-                        Brand.builder().brandCode("TH-INNIS").brandName("Innisfree").supplier(sup3).country("Hàn Quốc").description("Thương hiệu mỹ phẩm chiết xuất thiên nhiên từ đảo Jeju").status("ACTIVE").build(),
-                        Brand.builder().brandCode("TH-LANEIGE").brandName("Laneige").supplier(sup3).country("Hàn Quốc").description("Thương hiệu dưỡng ẩm hàng đầu châu Á").status("ACTIVE").build(),
-                        Brand.builder().brandCode("TH-COCOON").brandName("Cocoon").supplier(sup4).country("Việt Nam").description("Mỹ phẩm thuần chay từ nguyên liệu thiên nhiên Việt Nam").status("ACTIVE").build()
+                        Brand.builder().brandName("La Roche-Posay").supplier(sup1).country("Pháp").description("Thương hiệu dược mỹ phẩm hàng đầu cho làn da nhạy cảm").status("ACTIVE").build(),
+                        Brand.builder().brandName("CeraVe").supplier(sup1).country("Mỹ").description("Thương hiệu chăm sóc da phát triển bởi các chuyên gia da liễu").status("ACTIVE").build(),
+                        Brand.builder().brandName("Bioderma").supplier(sup1).country("Pháp").description("Thương hiệu dược mỹ phẩm sinh học hàng đầu nước Pháp").status("ACTIVE").build(),
+                        Brand.builder().brandName("Shiseido").supplier(sup2).country("Nhật Bản").description("Thương hiệu mỹ phẩm cao cấp lâu đời Nhật Bản").status("ACTIVE").build(),
+                        Brand.builder().brandName("Anessa").supplier(sup2).country("Nhật Bản").description("Nhãn hàng chống nắng số 1 Nhật Bản thuộc tập đoàn Shiseido").status("ACTIVE").build(),
+                        Brand.builder().brandName("Innisfree").supplier(sup3).country("Hàn Quốc").description("Thương hiệu mỹ phẩm chiết xuất thiên nhiên từ đảo Jeju").status("ACTIVE").build(),
+                        Brand.builder().brandName("Laneige").supplier(sup3).country("Hàn Quốc").description("Thương hiệu dưỡng ẩm hàng đầu châu Á").status("ACTIVE").build(),
+                        Brand.builder().brandName("Cocoon").supplier(sup4).country("Việt Nam").description("Mỹ phẩm thuần chay từ nguyên liệu thiên nhiên Việt Nam").status("ACTIVE").build()
                 ));
             }
 
@@ -431,6 +431,13 @@ public class DataInitializer implements CommandLineRunner {
                 if (count != null && count > 0) {
                     jdbcTemplate.execute("ALTER TABLE financial_reports DROP COLUMN `" + col + "`");
                 }
+            }
+            Integer brandCodeCol = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'brands' AND COLUMN_NAME = 'brand_code'",
+                    Integer.class);
+            if (brandCodeCol != null && brandCodeCol > 0) {
+                jdbcTemplate.execute("ALTER TABLE brands DROP COLUMN `brand_code`");
             }
         } catch (Exception ignored) {
         }

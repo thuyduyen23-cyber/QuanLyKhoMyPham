@@ -68,14 +68,8 @@ public class BrandController {
         }
 
         Supplier supplier = resolveSupplier(body.get("supplierId"));
-        String brandCode = body.get("brandCode") != null ? String.valueOf(body.get("brandCode")).trim().toUpperCase() : "";
-        if (brandCode.isBlank()) {
-            String clean = brandName.toUpperCase().replaceAll("[^A-Z0-9]", "");
-            brandCode = "TH-" + (clean.isEmpty() ? "BRAND" : clean.substring(0, Math.min(6, clean.length())));
-        }
 
         Brand brand = Brand.builder()
-                .brandCode(brandCode)
                 .brandName(brandName)
                 .supplier(supplier)
                 .country(body.get("country") != null ? String.valueOf(body.get("country")).trim() : "Quốc tế")
@@ -143,7 +137,6 @@ public class BrandController {
     private Map<String, Object> toMap(Brand b, long productCount) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("brandId", b.getBrandId());
-        m.put("brandCode", b.getBrandCode());
         m.put("brandName", b.getBrandName());
         m.put("supplierId", b.getSupplier() != null ? b.getSupplier().getId() : null);
         m.put("supplierName", b.getSupplier() != null ? b.getSupplier().getName() : null);
