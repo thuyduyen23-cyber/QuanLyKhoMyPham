@@ -185,7 +185,6 @@ public class IExportTicketService implements ExportTicketService {
 
                 ExportTicketDetail detail = ExportTicketDetail.builder()
                         .exportTicket(ticket)
-                        .product(product)
                         .batch(selectedBatch)
                         .quantity(take)
                         .unitPrice(exportPrice)
@@ -204,7 +203,6 @@ public class IExportTicketService implements ExportTicketService {
 
                     ExportTicketDetail detail = ExportTicketDetail.builder()
                             .exportTicket(ticket)
-                            .product(product)
                             .batch(b)
                             .quantity(take)
                             .unitPrice(exportPrice)
@@ -313,12 +311,14 @@ public class IExportTicketService implements ExportTicketService {
             exp = d.getBatch().getExpiryDate();
         }
 
+        Product prod = d.getBatch() != null ? d.getBatch().getProduct() : null;
+
         return ExportTicketDetailResponse.builder()
                 .id(d.getId())
-                .productId(d.getProduct() != null ? d.getProduct().getProductId() : null)
-                .productName(d.getProduct() != null ? d.getProduct().getProductName() : null)
-                .sku(d.getProduct() != null ? d.getProduct().getSku() : null)
-                .unit(d.getProduct() != null ? d.getProduct().getUnit() : null)
+                .productId(prod != null ? prod.getProductId() : null)
+                .productName(prod != null ? prod.getProductName() : null)
+                .sku(prod != null ? prod.getSku() : null)
+                .unit(prod != null ? prod.getUnit() : null)
                 .batchId(d.getBatch() != null ? d.getBatch().getBatchId() : null)
                 .batchCode(d.getBatch() != null ? d.getBatch().getBatchCode() : null)
                 .manufactureDate(mfg)

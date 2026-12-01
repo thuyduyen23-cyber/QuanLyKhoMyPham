@@ -32,7 +32,6 @@ public class IBatchService implements BatchService {
     @Override
     public List<BatchResponse> getAllBatches() {
         return batchRepository.findAll().stream()
-                .filter(b -> b.getQuantity() != null && b.getQuantity() > 0)
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }

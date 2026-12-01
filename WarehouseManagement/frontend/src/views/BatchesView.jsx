@@ -11,7 +11,8 @@ import {
   ShieldCheck,
   Package,
   Layers,
-  Clock
+  Clock,
+  EyeOff
 } from 'lucide-react';
 import { warehouseService } from '../services/warehouseService';
 
@@ -58,28 +59,33 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const enrichedBatches = batches
-    .filter(b => (Number(b.quantity) || 0) > 0)
-    .map(b => {
-      if (!b.expiryDate) {
-        return { ...b, daysUntilExpiry: 9999, expiryStatus: 'VALID' };
-      }
-      const exp = new Date(b.expiryDate);
-      exp.setHours(0, 0, 0, 0);
-      const diffDays = Math.round((exp - today) / (1000 * 60 * 60 * 24));
-      let status = 'VALID';
-      if (diffDays < 0) status = 'EXPIRED';
-      else if (diffDays <= 90) status = 'EXPIRING_SOON';
-      return {
-        ...b,
-        daysUntilExpiry: diffDays,
-        expiryStatus: status
-      };
-    });
+  const allEnrichedBatches = batches.map(b => {
+    if (!b.expiryDate) {
+      return { ...b, daysUntilExpiry: 9999, expiryStatus: 'VALID' };
+    }
+    const exp = new Date(b.expiryDate);
+    exp.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+    let status = 'VALID';
+    if (diffDays < 0) status = 'EXPIRED';
+    else if (diffDays <= 90) status = 'EXPIRING_SOON';
+    return {
+      ...b,
+      daysUntilExpiry: diffDays,
+      expiryStatus: status
+    };
+  });
 
-  const filteredBatches = enrichedBatches.filter((b) => {
+  // Lô còn hàng (> 0) hiển thị mặc định; lô đã xuất hết (0 ĐVT) tự động ẩn sang tab "Lô đã ẩn" (không xóa mất dữ liệu lô)
+  const enrichedBatches = allEnrichedBatches.filter(b => (Number(b.quantity) || 0) > 0);
+  const hiddenBatches = allEnrichedBatches.filter(b => (Number(b.quantity) || 0) <= 0);
+
+  const sourceListForTab = statusFilter === 'HIDDEN' ? hiddenBatches : enrichedBatches;
+
+  const filteredBatches = sourceListForTab.filter((b) => {
     const matchStatus =
       statusFilter === 'ALL' ||
+      statusFilter === 'HIDDEN' ||
       b.expiryStatus === statusFilter ||
       (statusFilter === 'EXPIRING_SOON' && (b.expiryStatus === 'EXPIRING_SOON' || b.expiryStatus === 'EXPIRED'));
 
@@ -305,8 +311,37 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
             <CheckCircle2 className="w-3 h-3" />
             <span>Còn hạn ({validBatches.length})</span>
           </button>
+          <button
+            onClick={() => setStatusFilter('HIDDEN')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
+              statusFilter === 'HIDDEN'
+                ? 'bg-slate-700 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
+            }`}
+            title="Tra cứu các lô đã xuất hết hàng (tồn = 0) được tự động ẩn để bảo toàn lịch sử lô"
+          >
+            <EyeOff className="w-3 h-3" />
+            <span>Lô đã ẩn / Hết tồn ({hiddenBatches.length})</span>
+          </button>
         </div>
       </div>
+
+      {statusFilter === 'HIDDEN' && (
+        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3 text-xs text-slate-700 shadow-xs animate-in fade-in duration-150">
+          <div className="flex items-center gap-2">
+            <EyeOff className="w-4 h-4 text-slate-500 shrink-0" />
+            <span>
+              Đang xem <strong>Lô đã ẩn ({filteredBatches.length})</strong> — Các lô đã xuất hết tồn kho (<strong>0 ĐVT</strong>) được tự động ẩn khỏi danh sách đang bán nhưng vẫn lưu giữ nguyên vẹn để tra cứu & đối chiếu chứng từ.
+            </span>
+          </div>
+          <button
+            onClick={() => setStatusFilter('ALL')}
+            className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 font-bold rounded-xl border border-slate-200 transition-colors cursor-pointer shrink-0"
+          >
+            Quay lại lô đang tồn
+          </button>
+        </div>
+      )}
 
       {/* Bộ lọc theo thời gian & Sắp xếp thứ tự (Yêu cầu 8) */}
       <div className="bg-[#F0FAF5] p-3.5 rounded-2xl border border-[#BDEFD4] flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -402,7 +437,14 @@ export default function BatchesView({ onNavigateToExport, initialStatusFilter = 
                     const unit = prod?.unit || 'Chai';
 
                     let badge = null;
-                    if (b.expiryStatus === 'EXPIRED') {
+                    if ((Number(b.quantity) || 0) <= 0) {
+                      badge = (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
+                          <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Đã ẩn (Hết tồn)</span>
+                        </span>
+                      );
+                    } else if (b.expiryStatus === 'EXPIRED') {
                       badge = (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
                           <XCircle className="w-3.5 h-3.5 text-rose-600" />

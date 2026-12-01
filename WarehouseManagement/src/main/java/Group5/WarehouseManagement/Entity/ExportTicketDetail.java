@@ -33,12 +33,8 @@ public class ExportTicketDetail {
     private ExportTicket exportTicket;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "product_id", nullable = false)
-    private Product product;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "batch_id")
-    private Batch batch; 
+    @JoinColumn(name = "batch_id", nullable = false)
+    private Batch batch;
 
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
